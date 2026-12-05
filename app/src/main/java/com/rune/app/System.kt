@@ -1,0 +1,75 @@
+package com.rune.app
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+import android.speech.tts.TextToSpeech
+import androidx.core.content.ContextCompat
+import java.util.Locale
+
+/** One place to start and stop the floating pill. */
+object Bubble {
+    fun start(c: Context) { ContextCompat.startForegroundService(c, Intent(c, BubbleService::class.java)) }
+    fun stop(c: Context) { c.stopService(Intent(c, BubbleService::class.java)) }
+}
+
+/** Pronunciation: Android text-to-speech with the accent chosen in Settings (US or UK). */
+object Speaker {
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var pending: String? = null
+
+    fun say(c: Context, word: String) {
+        if (tts == null) {
+            pending = word
+            tts = TextToSpeech(c.applicationContext) { status ->
+                ready = status == TextToSpeech.SUCCESS
+                if (ready) { pending?.let { speak(it) }; pending = null }
+            }
+            return
+        }
+        if (ready) speak(word) else pending = word
+    }
+
+    private fun speak(word: String) {
+        tts?.language = if (Prefs.accent == 1) Locale.UK else Locale.US
+        tts?.speak(word, TextToSpeech.QUEUE_FLUSH, null, "rune")
+    }
+}
+
+/** Start at Boot: restores the bubble after a restart when the setting is on. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action == Intent.ACTION_BOOT_COMPLETED && Prefs.boot && Prefs.bubbleOn && Settings.canDrawOverlays(c)) Bubble.start(c)
+    }
+}
+
+/** Quick Settings tile that turns the bubble on or off from the notification shade. */
+class RuneTileService : TileService() {
+    override fun onStartListening() { refresh() }
+
+    override fun onClick() {
+        if (!Settings.canDrawOverlays(this)) {
+            val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE))
+            else { @Suppress("DEPRECATION") startActivityAndCollapse(i) }
+            return
+        }
+        val on = !Prefs.bubbleOn
+        Prefs.bubbleOn = on
+        if (on) Bubble.start(this) else Bubble.stop(this)
+        refresh()
+    }
+
+    private fun refresh() {
+        val t = qsTile ?: return
+        t.state = if (Prefs.bubbleOn && Settings.canDrawOverlays(this)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        t.label = "Rune"
+        t.updateTile()
+    }
+}

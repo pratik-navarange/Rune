@@ -1,0 +1,147 @@
+package com.rune.app
+
+import android.app.Application
+import android.content.ContentValues
+import android.content.Context
+import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import kotlin.reflect.KProperty
+
+class RuneApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        Store.init(this)
+        Theme.appear = Prefs.appear
+    }
+}
+
+private class BoolPref(val k: String, val d: Boolean) {
+    operator fun getValue(t: Any?, p: KProperty<*>) = Prefs.sp.getBoolean(k, d)
+    operator fun setValue(t: Any?, p: KProperty<*>, v: Boolean) { Prefs.sp.edit().putBoolean(k, v).apply() }
+}
+private class IntPref(val k: String, val d: Int) {
+    operator fun getValue(t: Any?, p: KProperty<*>) = Prefs.sp.getInt(k, d)
+    operator fun setValue(t: Any?, p: KProperty<*>, v: Int) { Prefs.sp.edit().putInt(k, v).apply() }
+}
+
+/** Every user setting lives here (same names as the Settings screen). */
+object Prefs {
+    lateinit var sp: SharedPreferences
+    fun init(c: Context) { sp = c.getSharedPreferences("rune", Context.MODE_PRIVATE) }
+
+    var bubbleOn by BoolPref("bubbleOn", false)
+    var appear by IntPref("appear", 0)        // 0 System, 1 Light, 2 Dark
+    var snap by BoolPref("snap", true)        // Snap to Edge
+    var autoHide by BoolPref("autoHide", true)
+    var side by IntPref("side", 0)            // 0 Left, 1 Right
+    var anim by IntPref("anim", 0)            // 0 Smooth, 1 Snappy, 2 Off
+    var style by IntPref("style", 0)          // 0 Hinglish, 1 English Only
+    var engDef by BoolPref("engDef", true)    // English Definition
+    var example by BoolPref("example", true)  // Example Sentence
+    var ai by BoolPref("ai", true)            // Online AI
+    var len by IntPref("len", 0)              // 0 Short, 1 Detailed
+    var accent by IntPref("accent", 0)        // 0 US, 1 UK
+    var ipa by BoolPref("ipa", true)          // Show Phonetics
+    var haptic by BoolPref("haptic", true)
+    var boot by BoolPref("boot", false)       // Start at Boot
+    var paste by BoolPref("paste", true)      // Paste Suggestion
+    var saveHistory by BoolPref("saveHistory", true)
+    var historyCap by IntPref("historyCap", 500)
+}
+
+data class Sense(val pos: String, val en: String, val hi: String, val ex: String)
+data class Entry(val word: String, val ipa: String, val senses: List<Sense>)
+data class Item(val word: String, val en: String, val hi: String)
+
+private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE dict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT, en TEXT, hi TEXT, src TEXT, ts INTEGER)")
+        db.execSQL("CREATE TABLE saved(word TEXT PRIMARY KEY, en TEXT, hi TEXT, ts INTEGER)")
+        db.beginTransaction()
+        try {
+            // dict.tsv: word <TAB> ipa <TAB> pos|english|hinglish|example [<TAB> more senses...]
+            ctx.assets.open("dict.tsv").bufferedReader().useLines { lines ->
+                lines.forEach { l ->
+                    val p = l.split('\t')
+                    if (p.size >= 3) {
+                        val cv = ContentValues()
+                        cv.put("word", p[0].lowercase()); cv.put("ipa", p[1])
+                        cv.put("senses", p.drop(2).joinToString("\u001f"))
+                        db.insert("dict", null, cv)
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+}
+
+object Store {
+    private lateinit var helper: Db
+    fun init(c: Context) { helper = Db(c.applicationContext) }
+    private val db get() = helper.writableDatabase
+
+    /** Single words only. Sentences return null (Online AI comes later). */
+    fun lookup(raw: String): Entry? {
+        val w = raw.trim().trim { !it.isLetter() }.lowercase()
+        if (w.isEmpty() || w.any { it.isWhitespace() }) return null
+        val cands = linkedSetOf(w, w.removeSuffix("s"), w.removeSuffix("es"), w.removeSuffix("ed"), w.removeSuffix("d"),
+            w.removeSuffix("ing"), w.removeSuffix("ing") + "e", w.removeSuffix("ly"), w.removeSuffix("ies") + "y")
+        for (c in cands) {
+            db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=?", arrayOf(c)).use {
+                if (it.moveToFirst()) {
+                    val senses = it.getString(2).split('\u001f').map { s ->
+                        val f = s.split('|')
+                        Sense(f.getOrElse(0) { "" }, f.getOrElse(1) { "" }, f.getOrElse(2) { "" }, f.getOrElse(3) { "" })
+                    }
+                    return Entry(it.getString(0), it.getString(1), senses)
+                }
+            }
+        }
+        return null
+    }
+
+    fun addHistory(word: String, e: Entry?, src: String) {
+        if (!Prefs.saveHistory) return
+        val s = e?.senses?.firstOrNull()
+        val cv = ContentValues()
+        cv.put("word", e?.word ?: word); cv.put("en", s?.en ?: ""); cv.put("hi", s?.hi ?: "")
+        cv.put("src", src); cv.put("ts", System.currentTimeMillis())
+        db.insert("history", null, cv)
+        db.execSQL("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?)", arrayOf<Any>(Prefs.historyCap))
+    }
+
+    fun history(limit: Int): List<Item> {
+        val out = ArrayList<Item>()
+        db.rawQuery("SELECT word,en,hi FROM history ORDER BY id DESC LIMIT ?", arrayOf(limit.toString())).use {
+            while (it.moveToNext()) out.add(Item(it.getString(0), it.getString(1), it.getString(2)))
+        }
+        return out
+    }
+
+    fun clearHistory() { db.execSQL("DELETE FROM history") }
+
+    fun isSaved(word: String): Boolean =
+        db.rawQuery("SELECT 1 FROM saved WHERE word=?", arrayOf(word)).use { it.moveToFirst() }
+
+    /** Returns true if the word is saved after the call. */
+    fun toggleSaved(word: String, en: String, hi: String): Boolean {
+        if (isSaved(word)) { db.execSQL("DELETE FROM saved WHERE word=?", arrayOf<Any>(word)); return false }
+        val cv = ContentValues()
+        cv.put("word", word); cv.put("en", en); cv.put("hi", hi); cv.put("ts", System.currentTimeMillis())
+        db.insert("saved", null, cv)
+        return true
+    }
+
+    fun saved(): List<Item> {
+        val out = ArrayList<Item>()
+        db.rawQuery("SELECT word,en,hi FROM saved ORDER BY word", null).use {
+            while (it.moveToNext()) out.add(Item(it.getString(0), it.getString(1), it.getString(2)))
+        }
+        return out
+    }
+}
