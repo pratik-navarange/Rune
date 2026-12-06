@@ -21,10 +21,10 @@ It deliberately does NOT use Material or Android dynamic colors. Look and feel m
 | App | Home, History, Saved, Settings (all settings from the prototype) | MainActivity.kt |
 | App | Appearance: System / Light / Dark (iOS dark colors) | Ui.kt (Theme, colors) |
 | System | Quick Settings tile, Start at Boot, Haptic Feedback | System.kt, Ui.kt |
+| Scan | Text scan (OCR): pill search icon, frozen screenshot, drag a box, on-device ML Kit, result sheet | Scan.kt |
 | Data | Offline dictionary in SQLite (39 sample words with IPA and examples) | assets/dict.tsv |
 
 ## Not in this version (shown as "not available yet")
-- Text scanning (OCR): needs MediaProjection and ML Kit. The pill search icon and Scan Text card show a notice.
 - Online AI for sentences: needs a server. Sentences show a notice. The Online AI and Answer Length settings are stored for later.
 - Dictionary Pack download: button shows a notice. Needs hosting and the Internet permission.
 - Auto Mode (Accessibility): switch is disabled.
@@ -56,3 +56,14 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Popover: lighter, more transparent glass tint that works even when the phone disables real blur; the result opens
   smoothly (database write moved off the main thread, no window resizing animation).
 - Quick Settings "Add" and other messages use an in-app glass notice instead of the plain Android toast.
+
+## Phase 2: text scan (this build)
+- Tap the search icon on the pill. Android asks permission to capture the screen (every time, this is an Android rule).
+- A frozen screenshot appears. Drag the box (corners resize, inside moves), tap Scan.
+- Recognized text goes through the same result card. A single word shows the dictionary entry.
+- The screenshot only lives in memory and is never saved to disk. Only English (Latin) text is read for now.
+- Still pending: Online AI for sentences (needs a server and an API key kept off the phone) and the Dictionary Pack download (needs hosting).
+
+## 1.2.1-smooth
+- Settings opens and responds faster: Settings is now a lazy list, and changing pill settings no longer rebuilds the pill
+  (only "Side" does, debounced).

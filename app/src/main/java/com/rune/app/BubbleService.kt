@@ -10,8 +10,12 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
@@ -94,9 +98,13 @@ class BubbleService : Service() {
     private var pill: ComposeView? = null
     private var owner: OverlayOwner? = null
     private var lastY = -1
-    private val watched = setOf("side", "anim", "autoHide", "haptic", "snap")
+    private var outsideTick by mutableIntStateOf(0)   // bumps when you touch anywhere outside the pill
+    // Only "side" needs a rebuild (the window gravity changes). Other pill settings are read live,
+    // so toggling them in Settings no longer blocks the screen. The rebuild is debounced.
+    private val ui = Handler(Looper.getMainLooper())
+    private val rebuild = Runnable { removePill(); addPill() }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in watched) { removePill(); addPill() }
+        if (key == "side") { ui.removeCallbacks(rebuild); ui.postDelayed(rebuild, 200) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -123,7 +131,7 @@ class BubbleService : Service() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         )
         lp.gravity = Gravity.TOP or (if (right) Gravity.END else Gravity.START)
@@ -135,12 +143,17 @@ class BubbleService : Service() {
         view.setViewTreeLifecycleOwner(o)
         view.setViewTreeSavedStateRegistryOwner(o)
         view.setViewTreeViewModelStoreOwner(o)
+        view.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) outsideTick++; false }
         view.setContent {
             CompositionLocalProvider(LocalDark provides true) {
                 PillUi(
-                    right = right, autoHide = Prefs.autoHide,
+                    right = right, autoHide = Prefs.autoHide, outsideTick = outsideTick,
                     onType = { startActivity(Intent(this, LookupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    onScan = { Toast.makeText(this, "Text scanning isn\u2019t available yet.", Toast.LENGTH_SHORT).show() },
+                    onScan = {
+                        view.visibility = View.INVISIBLE   // keep the pill out of the screenshot
+                        view.postDelayed({ view.visibility = View.VISIBLE }, 6000)
+                        startActivity(Intent(this, ScanPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
                     onDrag = { dx, dy ->
                         lp.x = lp.x + (if (right) -dx else dx).toInt()
                         lp.y = (lp.y + dy).toInt().coerceIn(0, maxY)
@@ -172,6 +185,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
+        ui.removeCallbacks(rebuild)
         removePill()
         super.onDestroy()
     }
@@ -179,12 +193,13 @@ class BubbleService : Service() {
 
 /** iPhone volume-HUD style capsule: springs in from the edge, collapses to a thin handle when idle. */
 @Composable
-private fun PillUi(right: Boolean, autoHide: Boolean, onType: () -> Unit, onScan: () -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
+private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: () -> Unit, onScan: () -> Unit, onDrag: (Float, Float) -> Unit, onDragEnd: () -> Unit) {
     val enter = remember { Animatable(0f) }
     var expanded by remember { mutableStateOf(true) }
     var bump by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { enter.animateTo(1f, motion()) }
-    LaunchedEffect(expanded, bump) { if (expanded && autoHide) { delay(3500); expanded = false } }
+    LaunchedEffect(outsideTick) { if (outsideTick > 0 && Prefs.autoHide) expanded = false }
+    LaunchedEffect(expanded, bump) { if (expanded && Prefs.autoHide) { delay(3500); expanded = false } }
     val w by animateDpAsState(if (expanded) 38.dp else 7.dp, motion(), label = "w")
     val h by animateDpAsState(if (expanded) 88.dp else 62.dp, motion(), label = "h")
     val iconAlpha by animateFloatAsState(if (expanded) 1f else 0f, motion(), label = "a")

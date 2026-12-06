@@ -109,7 +109,7 @@ fun Modifier.glass(r: Dp = 24.dp): Modifier = composed {
     val d = LocalDark.current
     val s = RoundedCornerShape(r)
     this
-        .shadow(10.dp, s, ambientColor = Color(if (d) 0x44000000 else 0x2228286E), spotColor = Color(if (d) 0x44000000 else 0x2228286E))
+        .shadow(6.dp, s, ambientColor = Color(if (d) 0x44000000 else 0x2228286E), spotColor = Color(if (d) 0x44000000 else 0x2228286E))
         .clip(s)
         .background(Brush.linearGradient(if (d) listOf(Color(0x9E3C3C43), Color(0x801C1C1E)) else listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.28f))))
         .border(1.dp, if (d) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f), s)

@@ -10,8 +10,8 @@ android {
         applicationId = "com.rune.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1-fixes"
+        versionCode = 4
+        versionName = "1.2.1-smooth"
     }
     // Fixed debug key: every cloud build is signed the same, so a new APK installs over the old one.
     signingConfigs {
@@ -46,4 +46,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.6")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
+    implementation("com.google.mlkit:text-recognition:16.0.1")   // on-device OCR (English/Latin)
 }

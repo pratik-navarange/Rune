@@ -1,7 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:scaleX="0.5" android:scaleY="0.5" android:translateX="6" android:translateY="6">
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- inner glass tile -->
+    <path android:pathData="M44.7,31 H63.3 A13.7,13.7 0 0 1 77,44.7 V63.3 A13.7,13.7 0 0 1 63.3,77 H44.7 A13.7,13.7 0 0 1 31,63.3 V44.7 A13.7,13.7 0 0 1 44.7,31 Z"
+        android:fillColor="#40FFFFFF" android:strokeColor="#99FFFFFF" android:strokeWidth="1.2" />
+    <!-- rune -->
+    <group android:scaleX="1.02" android:scaleY="1.02" android:translateX="41.8" android:translateY="41.8">
         <path android:pathData="M8,3 L8,21 M8,3 L16,8 L8,13 M8,13 L16,21"
-            android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            android:strokeColor="#FFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
 </vector>

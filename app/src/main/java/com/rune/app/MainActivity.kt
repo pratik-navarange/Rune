@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -231,7 +233,7 @@ private fun HomeScreen(tick: Int) {
             Column(Modifier.weight(1f).glass(20.dp).tap { ctx.startActivity(Intent(ctx, LookupActivity::class.java)) }.padding(12.dp)) {
                 T("Aa", 22, FontWeight.Bold, Blue()); T("Type a Word", 14, FontWeight.Bold); T("Type to look up", 12, c = Muted())
             }
-            Column(Modifier.weight(1f).glass(20.dp).tap { Notice.show("Text scanning isn\u2019t available yet.") }.padding(12.dp)) {
+            Column(Modifier.weight(1f).glass(20.dp).tap { Notice.show("Open the app you want to scan, then tap the search icon on the bubble.") }.padding(12.dp)) {
                 T("Scan", 22, FontWeight.Bold, Blue()); T("Scan Text", 14, FontWeight.Bold); T("Scan images and slides", 12, c = Muted())
             }
         }
@@ -265,32 +267,30 @@ private fun SavedScreen(tick: Int) {
     }
 }
 
+private fun LazyListScope.section(label: String, content: @Composable ColumnScope.() -> Unit) {
+    item { Column { Label(label); Card(content) } }
+}
+
 @Composable
 private fun SettingsScreen(tick: Int) {
     val ctx = LocalContext.current as Activity
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Title("Settings")
-        Label("APPEARANCE")
-        Card { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
-
-        Label("BUBBLE & MOTION")
-        Card {
+    val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Title("Settings") }
+        section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
+        section("BUBBLE & MOTION") {
             SwitchRow("Snap to Edge", "Keeps the bubble attached to the screen edge", true, { Prefs.snap }, { Prefs.snap = it })
             SwitchRow("Auto-Hide", "Collapses to a slim handle when idle", false, { Prefs.autoHide }, { Prefs.autoHide = it })
             SegRow("Side", false, listOf("Left", "Right"), { Prefs.side }, { Prefs.side = it })
             SegRow("Animation", false, listOf("Smooth", "Snappy", "Off"), { Prefs.anim }, { Prefs.anim = it })
         }
-
-        Label("LANGUAGE")
-        Card {
+        section("LANGUAGE") {
             SegRow("Explanation Style", true, listOf("Hinglish", "English Only"), { Prefs.style }, { Prefs.style = it })
             SwitchRow("English Definition", "Shown in results", false, { Prefs.engDef }, { Prefs.engDef = it })
             SwitchRow("Example Sentence", "Shown below the definition", false, { Prefs.example }, { Prefs.example = it })
         }
-
-        Label("DICTIONARY & AI")
-        Card {
+        section("DICTIONARY & AI") {
             SRow("Single Words", "Uses the offline dictionary", true) { Val("Offline", green()) }
             SwitchRow("Online AI", "Used for sentences", false, { Prefs.ai }, { Prefs.ai = it })
             SegRow("Answer Length", false, listOf("Short", "Detailed"), { Prefs.len }, { Prefs.len = it })
@@ -298,21 +298,15 @@ private fun SettingsScreen(tick: Int) {
                 Action("Info", Muted()) { Notice.show("Only the text you select is sent to AI. Nothing is stored.") }
             }
         }
-
-        Label("PRONUNCIATION")
-        Card {
+        section("PRONUNCIATION") {
             SegRow("Accent", true, listOf("US", "UK"), { Prefs.accent }, { Prefs.accent = it })
             SwitchRow("Show Phonetics", "IPA below the word", false, { Prefs.ipa }, { Prefs.ipa = it })
         }
-
-        Label("DICTIONARY PACK")
-        Card {
+        section("DICTIONARY PACK") {
             SRow("Base Dictionary", "Installed with the app", true) { Val("On", green()) }
             SRow("Full Dictionary", "More words and examples") { Action("Download", Blue()) { Notice.show("Dictionary Pack is not available yet.") } }
         }
-
-        Label("GENERAL")
-        Card {
+        section("GENERAL") {
             SwitchRow("Haptic Feedback", null, true, { Prefs.haptic }, { Prefs.haptic = it })
             SwitchRow("Start at Boot", "Start the bubble after restart", false, { Prefs.boot }, { Prefs.boot = it })
             SwitchRow("Paste Suggestion", "Offer copied text in the type box", false, { Prefs.paste }, { Prefs.paste = it })
@@ -323,9 +317,7 @@ private fun SettingsScreen(tick: Int) {
             }
             SRow("Clear History") { Action("Clear", red()) { Store.clearHistory(); Notice.show("History Cleared") } }
         }
-
-        Label("PERMISSIONS")
-        Card {
+        section("PERMISSIONS") {
             SRow("Display Over Apps", null, true) {
                 if (canDraw) Val("Allowed", green()) else Action("Allow", Blue()) { ctx.openOverlaySettings() }
             }
@@ -333,9 +325,7 @@ private fun SettingsScreen(tick: Int) {
             SRow("Screen Scan") { Val("Ask Each Time") }
             SRow("Auto Mode", "Requires Accessibility access") { RuneSwitch(false) { Notice.show("Auto Mode is not available yet.") } }
         }
-
-        Label("ABOUT")
-        Card { SRow("Version", null, true) { Val(ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "") } }
-        Spacer(Modifier.height(16.dp))
+        section("ABOUT") { SRow("Version", null, true) { Val(version) } }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
