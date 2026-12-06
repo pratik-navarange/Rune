@@ -226,7 +226,7 @@ fun CropScreen(bmp: Bitmap, onClose: () -> Unit) {
             }
         }
         recognized?.let { text ->
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().glass(26.dp)) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
                 LookupScreen(text, null, onClose)
             }
         }

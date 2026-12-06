@@ -49,6 +49,7 @@ object Prefs {
     var paste by BoolPref("paste", true)      // Paste Suggestion
     var saveHistory by BoolPref("saveHistory", true)
     var historyCap by IntPref("historyCap", 500)
+    var transparency by IntPref("transparency", 30)   // 0 solid ... 100 very transparent (result windows)
 }
 
 data class Sense(val pos: String, val en: String, val hi: String, val ex: String)

@@ -67,3 +67,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 ## 1.2.1-smooth
 - Settings opens and responds faster: Settings is now a lazy list, and changing pill settings no longer rebuilds the pill
   (only "Side" does, debounced).
+
+## 1.3.0-ai
+- Phase 3: Online AI client (`Ai.kt`, `Config.kt`) plus a ready-to-deploy server in `server/`. Sentences show a shimmer, then the answer.
+  Needs INTERNET permission (added). Leave `Config.AI_URL` empty to stay fully offline.
+- Settings > Result Transparency slider with a live preview. It controls the popover, type window and scan result sheet.
+- Use the RELEASE apk (artifact "Rune-apk", file app-release.apk). Compose debug builds are much slower, which is why
+  scrolling and taps felt laggy.

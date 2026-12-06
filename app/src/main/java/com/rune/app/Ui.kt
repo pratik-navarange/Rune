@@ -2,6 +2,16 @@ package com.rune.app
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -85,8 +95,8 @@ fun <V> motion(): FiniteAnimationSpec<V> = when (Prefs.anim) {
 }
 
 @Composable
-fun T(text: String, size: Int = 16, w: FontWeight = FontWeight.Normal, c: Color = Ink(), modifier: Modifier = Modifier, italic: Boolean = false) =
-    BasicText(text, modifier, style = TextStyle(color = c, fontSize = size.sp, fontWeight = w, fontFamily = RuneFont,
+fun T(text: String, size: Int = 16, w: FontWeight = FontWeight.Normal, c: Color = Ink(), modifier: Modifier = Modifier, italic: Boolean = false, maxLines: Int = Int.MAX_VALUE) =
+    BasicText(text, modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = TextStyle(color = c, fontSize = size.sp, fontWeight = w, fontFamily = RuneFont,
         fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, lineHeight = (size * 1.4f).sp))
 
 /** iOS-like press feedback: spring scale plus an optional haptic tick. */
@@ -182,12 +192,56 @@ fun SpeakerButton(onClick: () -> Unit) {
     }
 }
 
+/** Glass used by result windows. `transparency` comes from Settings (0 solid ... 100 very transparent). */
+fun Modifier.resultGlass(r: Dp, transparency: Int): Modifier = composed {
+    val d = LocalDark.current
+    val s = RoundedCornerShape(r)
+    val top = 0.92f - 0.8f * transparency / 100f
+    val bot = (top - 0.15f).coerceAtLeast(0.06f)
+    val colors = if (d) listOf(Color(60, 60, 67).copy(alpha = top), Color(28, 28, 30).copy(alpha = bot))
+    else listOf(Color.White.copy(alpha = top), Color(205, 220, 255).copy(alpha = bot))
+    this.clip(s).background(Brush.linearGradient(colors))
+        .border(1.dp, if (d) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.9f), s)
+}
+
+/** iOS-style slider (0..100). Tap or drag anywhere on the track. */
+@Composable
+fun RuneSlider(value: Int, onChange: (Int) -> Unit) {
+    var w by remember { mutableFloatStateOf(1f) }
+    Box(
+        Modifier.fillMaxWidth().height(32.dp).onSizeChanged { w = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) { detectTapGestures { p -> onChange((p.x / w * 100).toInt().coerceIn(0, 100)) } }
+            .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume(); onChange((change.position.x / w * 100).toInt().coerceIn(0, 100)) } }
+    ) {
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0x4D787880)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(value / 100f).height(6.dp).clip(CircleShape).background(Blue()))
+        Box(
+            Modifier.align(Alignment.CenterStart).offset { IntOffset(((w - 26.dp.toPx()) * value / 100f).toInt(), 0) }
+                .size(26.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun Shimmer() {
+    val a by rememberInfiniteTransition(label = "shimmer").animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
+    Column(Modifier.padding(top = 10.dp)) {
+        listOf(0.95f, 0.8f, 0.6f).forEach { f ->
+            Box(Modifier.padding(bottom = 7.dp).fillMaxWidth(f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF787880).copy(alpha = a)))
+        }
+    }
+}
+
 /**
- * The result popover content: word + speaker, IPA, meaning chips (1 2), English, Hinglish, example, Save | Copy.
- * Sizes match the interactive prototype (260 dp wide window).
+ * The result card: word + speaker, IPA, meaning chips (1 2), English, Hinglish, example, Save | Copy.
+ * For sentences it shows the AI explanation (or a short notice). Sizes match the 260 dp prototype window.
  */
 @Composable
-fun ResultContent(word: String, entry: Entry?, note: String, saved: Boolean, onSpeak: () -> Unit, onSave: (Int) -> Unit, onCopy: (Int) -> Unit, copied: Boolean = false) {
+fun ResultContent(
+    word: String, entry: Entry?, note: String, saved: Boolean,
+    onSpeak: () -> Unit, onSave: (Int) -> Unit, onCopy: (Int) -> Unit,
+    copied: Boolean = false, sentence: Boolean = false, ai: AiAnswer? = null, loading: Boolean = false
+) {
     val a = remember { Animatable(0f) }
     var idx by remember(word) { mutableIntStateOf(0) }
     LaunchedEffect(word) { a.snapTo(0f); a.animateTo(1f, motion()) }
@@ -199,12 +253,15 @@ fun ResultContent(word: String, entry: Entry?, note: String, saved: Boolean, onS
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                T(entry?.word ?: word, 19, FontWeight.Bold, modifier = Modifier.weight(1f))
+                T(if (entry == null && sentence) "Explain" else (entry?.word ?: word), 19, FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (entry != null) SpeakerButton(onSpeak)
+                else if (sentence) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFD9CCFF)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                    T("AI", 11, FontWeight.Bold, Color(0xFF2A1F8F))
+                }
             }
             if (entry != null) {
                 val s = entry.senses[idx.coerceIn(0, entry.senses.lastIndex)]
-                val head = (if (Prefs.ipa && entry.ipa.isNotEmpty()) entry.ipa + " · " else "") + s.pos
+                val head = (if (Prefs.ipa && entry.ipa.isNotEmpty()) entry.ipa + " \u00B7 " else "") + s.pos
                 T(head, 12, c = Muted(), modifier = Modifier.padding(top = 2.dp))
                 if (entry.senses.size > 1) {
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -220,6 +277,13 @@ fun ResultContent(word: String, entry: Entry?, note: String, saved: Boolean, onS
                 if (Prefs.engDef) T(s.en, 14, modifier = Modifier.padding(top = 6.dp))
                 if (Prefs.style == 0) T(s.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
                 if (Prefs.example && s.ex.isNotEmpty()) T("\u201C${s.ex}\u201D", 13, c = Muted(), italic = true, modifier = Modifier.padding(top = 6.dp))
+            } else if (sentence) {
+                T("\u201C$word\u201D", 13, c = Muted(), italic = true, maxLines = 3, modifier = Modifier.padding(top = 4.dp))
+                if (loading) Shimmer()
+                else if (ai != null) {
+                    if (Prefs.engDef) T(ai.en, 14, modifier = Modifier.padding(top = 8.dp))
+                    if (Prefs.style == 0 && ai.hi.isNotBlank()) T(ai.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
+                } else T(note, 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
             } else {
                 T(note, 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
             }

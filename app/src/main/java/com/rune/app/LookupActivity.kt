@@ -86,8 +86,10 @@ class LookupActivity : ComponentActivity() {
             2 -> true
             else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        val colors = if (dark) intArrayOf(AColor.argb(if (blur) 0x99 else 0xF0, 60, 60, 67), AColor.argb(if (blur) 0x80 else 0xF0, 28, 28, 30))
-        else intArrayOf(AColor.argb(if (blur) 0x7A else 0xD9, 255, 255, 255), AColor.argb(if (blur) 0x40 else 0xC7, 205, 220, 255))
+        val top = 0.92f - 0.8f * Prefs.transparency / 100f     // Settings > Result Transparency
+        val bot = (top - 0.15f).coerceAtLeast(0.06f)
+        val colors = if (dark) intArrayOf(AColor.argb((top * 255).toInt(), 60, 60, 67), AColor.argb((bot * 255).toInt(), 28, 28, 30))
+        else intArrayOf(AColor.argb((top * 255).toInt(), 255, 255, 255), AColor.argb((bot * 255).toInt(), 205, 220, 255))
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
             cornerRadius = 22 * d
             setStroke((1 * d).toInt(), if (dark) AColor.argb(0x30, 255, 255, 255) else AColor.argb(0xE6, 255, 255, 255))
@@ -114,8 +116,21 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var clipUsed by remember { mutableStateOf(false) }
     val entry = remember(shown) { shown?.let { Store.lookup(it) } }
-    var saved by remember(shown) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase()) } ?: false) }
+    val sentence = shown?.trim()?.contains(' ') == true
+    var saved by remember(shown) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase().take(80)) } ?: false) }
+    var aiAns by remember(shown) { mutableStateOf<AiAnswer?>(null) }
+    var aiLoading by remember(shown) { mutableStateOf(false) }
+    var aiFailed by remember(shown) { mutableStateOf(false) }
     LaunchedEffect(shown) { shown?.let { w -> withContext(Dispatchers.IO) { Store.addHistory(w, entry, if (initial != null) "select" else "type") } } }
+    LaunchedEffect(shown) {
+        val w = shown
+        if (w != null && sentence && Prefs.ai && Ai.ready) {
+            aiLoading = true
+            val r = Ai.explain(w)
+            aiLoading = false
+            if (r == null || r.en.isBlank()) aiFailed = true else aiAns = r
+        }
+    }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(550); onClose() } }
     val focus = remember { FocusRequester() }
@@ -148,24 +163,32 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
             }
         }
         shown?.let { w ->
-            val sentence = w.trim().contains(' ')
-            val note = if (sentence) {
-                if (Prefs.ai) "Online AI answers are not available in this version yet." else "Online AI is turned off. You can turn it on in Settings."
-            } else "No offline definition found."
+            val note = when {
+                !sentence -> "No offline definition found."
+                !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
+                !Ai.ready -> "Online AI is not set up yet."
+                aiFailed -> "Could not reach the AI service. Check your internet and try again."
+                else -> ""
+            }
+            val a = aiAns
             ResultContent(
                 word = w, entry = entry, note = note, saved = saved,
                 onSpeak = { Speaker.say(ctx, entry?.word ?: w) },
                 onSave = { i ->
                     val s = entry?.senses?.getOrNull(i)
-                    saved = Store.toggleSaved(entry?.word ?: w.lowercase(), s?.en ?: "", s?.hi ?: "")
+                    saved = Store.toggleSaved(entry?.word ?: w.lowercase().take(80), s?.en ?: a?.en ?: "", s?.hi ?: a?.hi ?: "")
                 },
                 onCopy = { i ->
                     val s = entry?.senses?.getOrNull(i)
-                    val t = if (entry != null && s != null) "${entry.word}: ${s.en} ${s.hi}".trim() else w
+                    val t = when {
+                        entry != null && s != null -> "${entry.word}: ${s.en} ${s.hi}".trim()
+                        a != null -> "$w\n${a.en}\n${a.hi}".trim()
+                        else -> w
+                    }
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rune", t))
                     copied = true
                 },
-                copied = copied
+                copied = copied, sentence = sentence, ai = a, loading = aiLoading
             )
         }
     }

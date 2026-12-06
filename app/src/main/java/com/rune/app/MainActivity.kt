@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -267,6 +268,26 @@ private fun SavedScreen(tick: Int) {
     }
 }
 
+@Composable
+private fun TransparencyRow() {
+    var t by remember { mutableIntStateOf(Prefs.transparency) }
+    LaunchedEffect(t) { delay(200); Prefs.transparency = t }
+    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF7AB8FF), Color(0xFFFF9ED2), Color(0xFFB7F0D1)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.fillMaxWidth(0.7f).height(44.dp).resultGlass(14.dp, t), contentAlignment = Alignment.Center) { T("resilient", 16, FontWeight.Bold) }
+        }
+        Spacer(Modifier.height(12.dp))
+        RuneSlider(t) { t = it }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            T("Solid", 12, c = Muted()); T("Transparent", 12, c = Muted())
+        }
+    }
+}
+
 private fun LazyListScope.section(label: String, content: @Composable ColumnScope.() -> Unit) {
     item { Column { Label(label); Card(content) } }
 }
@@ -279,6 +300,7 @@ private fun SettingsScreen(tick: Int) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
+        section("RESULT TRANSPARENCY") { TransparencyRow() }
         section("BUBBLE & MOTION") {
             SwitchRow("Snap to Edge", "Keeps the bubble attached to the screen edge", true, { Prefs.snap }, { Prefs.snap = it })
             SwitchRow("Auto-Hide", "Collapses to a slim handle when idle", false, { Prefs.autoHide }, { Prefs.autoHide = it })
