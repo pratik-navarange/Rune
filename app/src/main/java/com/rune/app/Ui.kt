@@ -1,6 +1,5 @@
 package com.rune.app
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -64,7 +63,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -101,7 +100,7 @@ fun T(text: String, size: Int = 16, w: FontWeight = FontWeight.Normal, c: Color 
 
 /** iOS-like press feedback: spring scale plus an optional haptic tick. */
 fun Modifier.tap(onClick: () -> Unit): Modifier = composed {
-    val view = LocalView.current
+    val ctx = LocalContext.current
     val cb by rememberUpdatedState(onClick)   // always call the latest lambda (fixes toggles that would not switch off)
     var pressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.6f, 800f), label = "press")
@@ -109,7 +108,7 @@ fun Modifier.tap(onClick: () -> Unit): Modifier = composed {
         .graphicsLayer { scaleX = s; scaleY = s }
         .pointerInput(Unit) {
             detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = {
-                if (Prefs.haptic) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                if (Prefs.haptic) Haptics.tick(ctx)
                 cb()
             })
         }
@@ -119,7 +118,6 @@ fun Modifier.glass(r: Dp = 24.dp): Modifier = composed {
     val d = LocalDark.current
     val s = RoundedCornerShape(r)
     this
-        .shadow(6.dp, s, ambientColor = Color(if (d) 0x44000000 else 0x2228286E), spotColor = Color(if (d) 0x44000000 else 0x2228286E))
         .clip(s)
         .background(Brush.linearGradient(if (d) listOf(Color(0x9E3C3C43), Color(0x801C1C1E)) else listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.28f))))
         .border(1.dp, if (d) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f), s)
@@ -133,7 +131,7 @@ fun RuneSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
             .background(if (on) Color(0xFF34C759) else Color(0x4D787880))
             .tap { onChange(!on) }
     ) {
-        Box(Modifier.padding(start = x, top = 2.dp).size(26.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
+        Box(Modifier.padding(start = x, top = 2.dp).size(26.dp).background(Color.White, CircleShape).border(0.5.dp, Color(0x33000000), CircleShape))
     }
 }
 
@@ -196,8 +194,8 @@ fun SpeakerButton(onClick: () -> Unit) {
 fun Modifier.resultGlass(r: Dp, transparency: Int): Modifier = composed {
     val d = LocalDark.current
     val s = RoundedCornerShape(r)
-    val top = 0.92f - 0.8f * transparency / 100f
-    val bot = (top - 0.15f).coerceAtLeast(0.06f)
+    val top = 0.85f - 0.73f * transparency / 100f
+    val bot = (top - 0.07f).coerceAtLeast(0.05f)
     val colors = if (d) listOf(Color(60, 60, 67).copy(alpha = top), Color(28, 28, 30).copy(alpha = bot))
     else listOf(Color.White.copy(alpha = top), Color(205, 220, 255).copy(alpha = bot))
     this.clip(s).background(Brush.linearGradient(colors))
@@ -217,7 +215,7 @@ fun RuneSlider(value: Int, onChange: (Int) -> Unit) {
         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(value / 100f).height(6.dp).clip(CircleShape).background(Blue()))
         Box(
             Modifier.align(Alignment.CenterStart).offset { IntOffset(((w - 26.dp.toPx()) * value / 100f).toInt(), 0) }
-                .size(26.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape)
+                .size(26.dp).background(Color.White, CircleShape).border(0.5.dp, Color(0x33000000), CircleShape)
         )
     }
 }
@@ -275,7 +273,7 @@ fun ResultContent(
                     }
                 }
                 if (Prefs.engDef) T(s.en, 14, modifier = Modifier.padding(top = 6.dp))
-                if (Prefs.style == 0) T(s.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
+                if (Prefs.style == 0 && s.hi.isNotBlank()) T(s.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
                 if (Prefs.example && s.ex.isNotEmpty()) T("\u201C${s.ex}\u201D", 13, c = Muted(), italic = true, modifier = Modifier.padding(top = 6.dp))
             } else if (sentence) {
                 T("\u201C$word\u201D", 13, c = Muted(), italic = true, maxLines = 3, modifier = Modifier.padding(top = 4.dp))
@@ -285,7 +283,7 @@ fun ResultContent(
                     if (Prefs.style == 0 && ai.hi.isNotBlank()) T(ai.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
                 } else T(note, 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
             } else {
-                T(note, 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
+                if (loading) Shimmer() else T(note, 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line()))

@@ -38,6 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -297,6 +303,9 @@ private fun SettingsScreen(tick: Int) {
     val ctx = LocalContext.current as Activity
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }
+    var showKey by remember { mutableStateOf(false) }
+    var hasKey by remember { mutableStateOf(Prefs.aiKey.isNotBlank()) }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
@@ -313,8 +322,12 @@ private fun SettingsScreen(tick: Int) {
             SwitchRow("Example Sentence", "Shown below the definition", false, { Prefs.example }, { Prefs.example = it })
         }
         section("DICTIONARY & AI") {
-            SRow("Single Words", "Uses the offline dictionary", true) { Val("Offline", green()) }
-            SwitchRow("Online AI", "Used for sentences", false, { Prefs.ai }, { Prefs.ai = it })
+            SRow("Single Words", "Offline dictionary first", true) { Val("Offline", green()) }
+            SwitchRow("Online Lookup", "Finds words missing from the offline dictionary", false, { Prefs.onlineDict }, { Prefs.onlineDict = it })
+            SwitchRow("Online AI", "Explains sentences and adds Hinglish meanings", false, { Prefs.ai }, { Prefs.ai = it })
+            SRow("API Key", "Your Anthropic key. Stored only on this phone.") {
+                Action(if (hasKey) "Change" else "Set", Blue()) { showKey = true }
+            }
             SegRow("Answer Length", false, listOf("Short", "Detailed"), { Prefs.len }, { Prefs.len = it })
             SRow("Privacy", "Only selected text is sent. Never stored.") {
                 Action("Info", Muted()) { Notice.show("Only the text you select is sent to AI. Nothing is stored.") }
@@ -349,5 +362,30 @@ private fun SettingsScreen(tick: Int) {
         }
         section("ABOUT") { SRow("Version", null, true) { Val(version) } }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+    if (showKey) KeyDialog(onDismiss = { showKey = false }) { k ->
+        Prefs.aiKey = k.trim(); hasKey = k.isNotBlank(); showKey = false
+        Notice.show(if (k.isBlank()) "API key removed." else "API key saved on this phone.")
+    }
+    }
+}
+
+@Composable
+private fun KeyDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var v by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.padding(24.dp).fillMaxWidth().resultGlass(24.dp, 5).padding(18.dp)) {
+            T("Anthropic API Key", 17, FontWeight.Bold)
+            T("Stored only on this phone. Used for sentence explanations and Hinglish meanings. Leave empty and Save to remove it.", 12, c = Muted(), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x2E787880)).padding(12.dp)) {
+                if (v.isEmpty()) T("sk-ant-...", 15, c = Muted())
+                BasicTextField(value = v, onValueChange = { v = it }, singleLine = true, textStyle = TextStyle(color = Ink(), fontSize = 15.sp), modifier = Modifier.fillMaxWidth())
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+                Action("Cancel", Muted(), onDismiss)
+                Spacer(Modifier.width(18.dp))
+                Action("Save", Blue()) { onSave(v) }
+            }
+        }
     }
 }

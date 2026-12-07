@@ -68,9 +68,13 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Settings opens and responds faster: Settings is now a lazy list, and changing pill settings no longer rebuilds the pill
   (only "Side" does, debounced).
 
-## 1.3.0-ai
-- Phase 3: Online AI client (`Ai.kt`, `Config.kt`) plus a ready-to-deploy server in `server/`. Sentences show a shimmer, then the answer.
-  Needs INTERNET permission (added). Leave `Config.AI_URL` empty to stay fully offline.
-- Settings > Result Transparency slider with a live preview. It controls the popover, type window and scan result sheet.
-- Use the RELEASE apk (artifact "Rune-apk", file app-release.apk). Compose debug builds are much slower, which is why
-  scrolling and taps felt laggy.
+## 1.4.0-lookup
+- Words missing from the 39-word offline sample now come from a free online dictionary (dictionaryapi.dev) and are saved
+  on the phone, so the offline dictionary grows as you use it. Settings > Dictionary & AI > Online Lookup turns this off.
+- Online AI now uses your own Anthropic API key, entered in Settings > Dictionary & AI > API Key (stored only on the phone).
+  With a key: sentences get an explanation, and new words get a Hinglish meaning. No server is needed.
+- One lookup window only: tapping Aa while a popover is open replaces it instead of stacking a second window.
+- Settings > Result Transparency: the Solid end now looks like the frosted card (not flat white); it also fills the Aa box.
+- Haptics use the vibrator directly (VIBRATE permission) so they work on phones that mute view haptics.
+- Lighter drawing (no shadows on every card and switch) for smoother scrolling. Use the RELEASE apk.
+- A real offline dictionary (WordNet or Wiktionary based) still needs to be prepared and bundled as dict.tsv.

@@ -11,14 +11,10 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.border
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,26 +43,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
- * Flow 1: selection menu item "Rune" (ACTION_PROCESS_TEXT) shows the meaning.
- * Flow 3: the pill's Aa button opens this window to type a word (with a Paste suggestion).
- * A small floating window with real glass blur on Android 12+. Tapping outside closes it.
+ * One floating window for everything: the selection menu item "Rune" and the pill's Aa button.
+ * It is singleTask, so a second request replaces the content instead of stacking another window.
  */
 class LookupActivity : ComponentActivity() {
     private var clip by mutableStateOf<String?>(null)
+    private var sel by mutableStateOf<String?>(null)
+    private var rid by mutableIntStateOf(0)
     private var typeMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val sel: String? = if (intent.action == Intent.ACTION_PROCESS_TEXT)
-            (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
-                ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()?.trim()
+        handle(intent)
+        setFinishOnTouchOutside(true)
+        setContent {
+            CompositionLocalProvider(LocalDark provides isDark()) {
+                key(rid) { LookupScreen(sel, clip) { finish() } }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(i: Intent) {
+        sel = if (i.action == Intent.ACTION_PROCESS_TEXT)
+            (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()?.trim()
         else null
         typeMode = sel == null
+        rid++
         setupWindow(typeMode)
-        setFinishOnTouchOutside(true)
-        setContent { CompositionLocalProvider(LocalDark provides isDark()) { LookupScreen(sel, clip) { finish() } } }
     }
 
     /** Clipboard can only be read while this window has focus (Android 10+). */
@@ -86,8 +102,8 @@ class LookupActivity : ComponentActivity() {
             2 -> true
             else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        val top = 0.92f - 0.8f * Prefs.transparency / 100f     // Settings > Result Transparency
-        val bot = (top - 0.15f).coerceAtLeast(0.06f)
+        val top = 0.85f - 0.73f * Prefs.transparency / 100f     // Settings > Result Transparency
+        val bot = (top - 0.07f).coerceAtLeast(0.05f)
         val colors = if (dark) intArrayOf(AColor.argb((top * 255).toInt(), 60, 60, 67), AColor.argb((bot * 255).toInt(), 28, 28, 30))
         else intArrayOf(AColor.argb((top * 255).toInt(), 255, 255, 255), AColor.argb((bot * 255).toInt(), 205, 220, 255))
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
@@ -115,13 +131,44 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
     var shown by remember { mutableStateOf(initial) }
     var text by remember { mutableStateOf("") }
     var clipUsed by remember { mutableStateOf(false) }
-    val entry = remember(shown) { shown?.let { Store.lookup(it) } }
+    val offline = remember(shown) { shown?.let { Store.lookup(it) } }
     val sentence = shown?.trim()?.contains(' ') == true
-    var saved by remember(shown) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase().take(80)) } ?: false) }
+    var online by remember(shown) { mutableStateOf<Entry?>(null) }
+    var lookingUp by remember(shown) { mutableStateOf(false) }
+    var lookupFailed by remember(shown) { mutableStateOf(false) }
+    val entry = offline ?: online
+    var saved by remember(shown, entry?.word) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase().take(80)) } ?: false) }
     var aiAns by remember(shown) { mutableStateOf<AiAnswer?>(null) }
     var aiLoading by remember(shown) { mutableStateOf(false) }
     var aiFailed by remember(shown) { mutableStateOf(false) }
-    LaunchedEffect(shown) { shown?.let { w -> withContext(Dispatchers.IO) { Store.addHistory(w, entry, if (initial != null) "select" else "type") } } }
+
+    // History, plus online dictionary lookup (and a Hinglish line from AI) for words the offline dictionary lacks.
+    LaunchedEffect(shown) {
+        val w = shown ?: return@LaunchedEffect
+        val src = if (initial != null) "select" else "type"
+        if (offline != null || sentence || !Prefs.onlineDict) {
+            withContext(Dispatchers.IO) { Store.addHistory(w, offline, src) }
+        } else {
+            lookingUp = true
+            val r = OnlineDict.lookup(w)
+            lookingUp = false
+            if (r == null) {
+                lookupFailed = true
+                withContext(Dispatchers.IO) { Store.addHistory(w, null, src) }
+            } else {
+                online = r
+                var fin = r
+                if (Prefs.style == 0 && Prefs.ai && Ai.ready) {
+                    val hi = Ai.hinglish(r.word, r.senses[0].en)
+                    if (!hi.isNullOrBlank()) {
+                        fin = Entry(r.word, r.ipa, listOf(r.senses[0].copy(hi = hi)) + r.senses.drop(1))
+                        online = fin
+                    }
+                }
+                withContext(Dispatchers.IO) { Store.cache(fin); Store.addHistory(w, fin, src) }
+            }
+        }
+    }
     LaunchedEffect(shown) {
         val w = shown
         if (w != null && sentence && Prefs.ai && Ai.ready) {
@@ -138,9 +185,11 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxWidth()) {
         if (initial == null) {
+            val t = Prefs.transparency / 100f
+            val fill = if (LocalDark.current) Color(0x3D767680) else Color.White.copy(alpha = 0.55f - 0.35f * t)
             Box(
                 Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(21.dp))
-                    .background(if (LocalDark.current) Color(0x3D767680) else Color.White.copy(alpha = 0.3f))
+                    .background(fill)
                     .border(1.dp, Color.White.copy(alpha = if (LocalDark.current) 0.1f else 0.7f), RoundedCornerShape(21.dp))
                     .padding(horizontal = 14.dp, vertical = 11.dp)
             ) {
@@ -156,7 +205,7 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
             if (clip != null && !clipUsed && text.isEmpty() && shown == null) {
                 Box(
                     Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                        .background(if (LocalDark.current) Color(0x3D767680) else Color.White.copy(alpha = 0.55f))
+                        .background(fill)
                         .tap { text = clip; shown = clip; clipUsed = true }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) { T("Paste \u201C$clip\u201D", 13, FontWeight.SemiBold, Blue()) }
@@ -164,10 +213,12 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
         }
         shown?.let { w ->
             val note = when {
-                !sentence -> "No offline definition found."
-                !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
-                !Ai.ready -> "Online AI is not set up yet."
-                aiFailed -> "Could not reach the AI service. Check your internet and try again."
+                sentence && !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
+                sentence && !Ai.ready -> "Add your API key in Settings to explain sentences."
+                sentence && aiFailed -> "Could not reach the AI service. Check your internet connection and API key."
+                sentence -> ""
+                !Prefs.onlineDict -> "No offline definition found."
+                lookupFailed -> "No definition found. Check your internet connection."
                 else -> ""
             }
             val a = aiAns
@@ -188,7 +239,7 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rune", t))
                     copied = true
                 },
-                copied = copied, sentence = sentence, ai = a, loading = aiLoading
+                copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp
             )
         }
     }

@@ -26,6 +26,11 @@ private class IntPref(val k: String, val d: Int) {
     operator fun setValue(t: Any?, p: KProperty<*>, v: Int) { Prefs.sp.edit().putInt(k, v).apply() }
 }
 
+private class StrPref(val k: String, val d: String) {
+    operator fun getValue(t: Any?, p: KProperty<*>) = Prefs.sp.getString(k, d) ?: d
+    operator fun setValue(t: Any?, p: KProperty<*>, v: String) { Prefs.sp.edit().putString(k, v).apply() }
+}
+
 /** Every user setting lives here (same names as the Settings screen). */
 object Prefs {
     lateinit var sp: SharedPreferences
@@ -49,7 +54,9 @@ object Prefs {
     var paste by BoolPref("paste", true)      // Paste Suggestion
     var saveHistory by BoolPref("saveHistory", true)
     var historyCap by IntPref("historyCap", 500)
-    var transparency by IntPref("transparency", 30)   // 0 solid ... 100 very transparent (result windows)
+    var transparency by IntPref("transparency", 20)   // 0 solid frosted ... 100 very transparent (result windows)
+    var onlineDict by BoolPref("onlineDict", true)    // look up words missing from the offline dictionary
+    var aiKey by StrPref("aiKey", "")                 // your own Anthropic API key, stored only on this phone
 }
 
 data class Sense(val pos: String, val en: String, val hi: String, val ex: String)
@@ -87,11 +94,27 @@ object Store {
     private val db get() = helper.writableDatabase
 
     /** Single words only. Sentences return null (Online AI comes later). */
-    fun lookup(raw: String): Entry? {
+    /** Spelling variants to try: the word itself, then simple plural / past / -ing forms. */
+    fun variants(raw: String): List<String> {
         val w = raw.trim().trim { !it.isLetter() }.lowercase()
-        if (w.isEmpty() || w.any { it.isWhitespace() }) return null
-        val cands = linkedSetOf(w, w.removeSuffix("s"), w.removeSuffix("es"), w.removeSuffix("ed"), w.removeSuffix("d"),
-            w.removeSuffix("ing"), w.removeSuffix("ing") + "e", w.removeSuffix("ly"), w.removeSuffix("ies") + "y")
+        if (w.isEmpty() || w.any { it.isWhitespace() }) return emptyList()
+        return linkedSetOf(w, w.removeSuffix("s"), w.removeSuffix("es"), w.removeSuffix("ed"), w.removeSuffix("d"),
+            w.removeSuffix("ing"), w.removeSuffix("ing") + "e", w.removeSuffix("ly"), w.removeSuffix("ies") + "y").filter { it.length > 1 }
+    }
+
+    /** Remember a word found online so it works offline next time. */
+    fun cache(e: Entry) {
+        val str = e.senses.joinToString("\u001f") { se ->
+            listOf(se.pos, se.en, se.hi, se.ex).joinToString("|") { f -> f.replace("|", "/").replace("\t", " ").replace("\n", " ") }
+        }
+        val cv = ContentValues()
+        cv.put("word", e.word); cv.put("ipa", e.ipa); cv.put("senses", str)
+        db.insertWithOnConflict("dict", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Single words only. Sentences return null. */
+    fun lookup(raw: String): Entry? {
+        val cands = variants(raw)
         for (c in cands) {
             db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=?", arrayOf(c)).use {
                 if (it.moveToFirst()) {

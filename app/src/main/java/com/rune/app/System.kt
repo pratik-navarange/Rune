@@ -5,6 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -71,5 +74,19 @@ class RuneTileService : TileService() {
         t.state = if (Prefs.bubbleOn && Settings.canDrawOverlays(this)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = "Rune"
         t.updateTile()
+    }
+}
+
+/** Haptic tick through the vibrator (works on phones where view haptics are muted). */
+object Haptics {
+    @Suppress("DEPRECATION")
+    fun tick(c: Context) {
+        try {
+            val v: Vibrator = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java).defaultVibrator
+            else c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= 29) v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            else v.vibrate(VibrationEffect.createOneShot(12, 80))
+        } catch (e: Exception) { }
     }
 }
