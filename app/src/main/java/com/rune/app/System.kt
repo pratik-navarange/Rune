@@ -90,3 +90,11 @@ object Haptics {
         } catch (e: Exception) { }
     }
 }
+
+object AutoMode {
+    /** True when the Rune Auto Mode accessibility service is switched on in Android settings. */
+    fun enabled(c: Context): Boolean {
+        val s = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return s.contains(c.packageName + "/")
+    }
+}

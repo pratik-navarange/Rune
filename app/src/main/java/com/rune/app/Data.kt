@@ -14,6 +14,7 @@ class RuneApplication : Application() {
         Prefs.init(this)
         Store.init(this)
         Theme.appear = Prefs.appear
+        Pack.refresh()
     }
 }
 
@@ -55,6 +56,7 @@ object Prefs {
     var saveHistory by BoolPref("saveHistory", true)
     var historyCap by IntPref("historyCap", 500)
     var transparency by IntPref("transparency", 20)   // 0 solid frosted ... 100 very transparent (result windows)
+    var autoMode by BoolPref("autoMode", false)       // Auto Mode switch (also needs the Accessibility service enabled)
     var onlineDict by BoolPref("onlineDict", true)    // look up words missing from the offline dictionary
     var aiKey by StrPref("aiKey", "")                 // your own Anthropic API key, stored only on this phone
 }
@@ -63,10 +65,11 @@ data class Sense(val pos: String, val en: String, val hi: String, val ex: String
 data class Entry(val word: String, val ipa: String, val senses: List<Sense>)
 data class Item(val word: String, val en: String, val hi: String)
 
-private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 1) {
+private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE dict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT, en TEXT, hi TEXT, src TEXT, ts INTEGER)")
+        db.execSQL("CREATE TABLE packdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE saved(word TEXT PRIMARY KEY, en TEXT, hi TEXT, ts INTEGER)")
         db.beginTransaction()
         try {
@@ -85,7 +88,9 @@ private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", n
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS packdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
+    }
 }
 
 object Store {
@@ -116,7 +121,7 @@ object Store {
     fun lookup(raw: String): Entry? {
         val cands = variants(raw)
         for (c in cands) {
-            db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=?", arrayOf(c)).use {
+            db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=? UNION ALL SELECT word,ipa,senses FROM packdict WHERE word=? LIMIT 1", arrayOf(c, c)).use {
                 if (it.moveToFirst()) {
                     val senses = it.getString(2).split('\u001f').map { s ->
                         val f = s.split('|')
@@ -167,5 +172,25 @@ object Store {
             while (it.moveToNext()) out.add(Item(it.getString(0), it.getString(1), it.getString(2)))
         }
         return out
+    }
+
+    // ---- Dictionary Pack (a bigger word list downloaded once, kept in its own table) ----
+    fun packCount(): Int = db.rawQuery("SELECT COUNT(*) FROM packdict", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    fun packClear() { db.execSQL("DELETE FROM packdict") }
+    fun packImport(lines: Sequence<String>) {
+        val d = db
+        d.beginTransaction()
+        try {
+            val st = d.compileStatement("INSERT OR REPLACE INTO packdict(word, ipa, senses) VALUES (?,?,?)")
+            lines.forEach { l ->
+                val p = l.split('\t')
+                if (p.size >= 3) {
+                    st.clearBindings()
+                    st.bindString(1, p[0]); st.bindString(2, p[1]); st.bindString(3, p.drop(2).joinToString("\u001f"))
+                    st.executeInsert()
+                }
+            }
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
     }
 }

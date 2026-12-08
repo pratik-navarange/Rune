@@ -78,3 +78,12 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Haptics use the vibrator directly (VIBRATE permission) so they work on phones that mute view haptics.
 - Lighter drawing (no shadows on every card and switch) for smoother scrolling. Use the RELEASE apk.
 - A real offline dictionary (WordNet or Wiktionary based) still needs to be prepared and bundled as dict.tsv.
+
+## 1.5.0-auto
+- Fixed stacked popovers: the lookup window had an empty task affinity, which makes Android open a brand new window every time.
+  It now has its own affinity, so Aa, Rune from the selection menu and Auto Mode all reuse one window.
+- Light mode glass is tinted (lavender) so it reads as glass on white pages, like the scan result sheet. Dark mode is unchanged.
+- Auto Mode (Accessibility service `AutoModeService`): opens the meaning right after you select text. Settings > Permissions > Auto Mode.
+  It reads only selection events (no window content), ignores passwords and Rune itself. Android 13+ blocks accessibility
+  for sideloaded apps until you open Settings > Apps > Rune > menu (three dots) > Allow restricted settings.
+- Dictionary Pack: real downloader and importer (`Pack.kt`). Build the pack with `tools/build_pack.py`, host it, set `Config.PACK_URL`.

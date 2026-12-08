@@ -197,7 +197,7 @@ fun Modifier.resultGlass(r: Dp, transparency: Int): Modifier = composed {
     val top = 0.85f - 0.73f * transparency / 100f
     val bot = (top - 0.07f).coerceAtLeast(0.05f)
     val colors = if (d) listOf(Color(60, 60, 67).copy(alpha = top), Color(28, 28, 30).copy(alpha = bot))
-    else listOf(Color.White.copy(alpha = top), Color(205, 220, 255).copy(alpha = bot))
+    else listOf(Color(238, 242, 255).copy(alpha = top), Color(184, 196, 238).copy(alpha = bot))
     this.clip(s).background(Brush.linearGradient(colors))
         .border(1.dp, if (d) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.9f), s)
 }

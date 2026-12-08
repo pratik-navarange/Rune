@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_mode_desc">Shows the meaning of text you select in other apps. Rune only looks at the selected text, never at passwords, and stores nothing.</string>
+</resources>

@@ -105,7 +105,7 @@ class LookupActivity : ComponentActivity() {
         val top = 0.85f - 0.73f * Prefs.transparency / 100f     // Settings > Result Transparency
         val bot = (top - 0.07f).coerceAtLeast(0.05f)
         val colors = if (dark) intArrayOf(AColor.argb((top * 255).toInt(), 60, 60, 67), AColor.argb((bot * 255).toInt(), 28, 28, 30))
-        else intArrayOf(AColor.argb((top * 255).toInt(), 255, 255, 255), AColor.argb((bot * 255).toInt(), 205, 220, 255))
+        else intArrayOf(AColor.argb((top * 255).toInt(), 238, 242, 255), AColor.argb((bot * 255).toInt(), 184, 196, 238))
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
             cornerRadius = 22 * d
             setStroke((1 * d).toInt(), if (dark) AColor.argb(0x30, 255, 255, 255) else AColor.argb(0xE6, 255, 255, 255))

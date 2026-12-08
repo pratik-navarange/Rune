@@ -304,6 +304,8 @@ private fun SettingsScreen(tick: Int) {
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }
     var showKey by remember { mutableStateOf(false) }
+    var showAuto by remember { mutableStateOf(false) }
+    var autoOn by remember(tick) { mutableStateOf(Prefs.autoMode && AutoMode.enabled(ctx)) }
     var hasKey by remember { mutableStateOf(Prefs.aiKey.isNotBlank()) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
@@ -339,7 +341,15 @@ private fun SettingsScreen(tick: Int) {
         }
         section("DICTIONARY PACK") {
             SRow("Base Dictionary", "Installed with the app", true) { Val("On", green()) }
-            SRow("Full Dictionary", "More words and examples") { Action("Download", Blue()) { Notice.show("Dictionary Pack is not available yet.") } }
+            when (Pack.state) {
+                1 -> SRow("Full Dictionary", "Downloading to your phone") { Val("${Pack.percent}%") }
+                2 -> SRow("Full Dictionary", "${Pack.count} words installed") { Action("Remove", red()) { Pack.remove() } }
+                else -> SRow("Full Dictionary", if (Pack.state == 3) "Download failed. Check the link and your internet." else if (Config.PACK_URL.isBlank()) "Link not set up yet. See tools/README.md." else "More words and examples") {
+                    Action(if (Pack.state == 3) "Retry" else "Download", Blue()) {
+                        if (Config.PACK_URL.isBlank()) Notice.show("Dictionary Pack link is not set up yet. See tools/README.md.") else Pack.start(ctx)
+                    }
+                }
+            }
         }
         section("GENERAL") {
             SwitchRow("Haptic Feedback", null, true, { Prefs.haptic }, { Prefs.haptic = it })
@@ -358,10 +368,19 @@ private fun SettingsScreen(tick: Int) {
             }
             SRow("Selection Menu") { Val("On", green()) }
             SRow("Screen Scan") { Val("Ask Each Time") }
-            SRow("Auto Mode", "Requires Accessibility access") { RuneSwitch(false) { Notice.show("Auto Mode is not available yet.") } }
+            SRow("Auto Mode", "Opens the meaning as soon as you select text") {
+                RuneSwitch(autoOn) { want ->
+                    if (!want) { Prefs.autoMode = false; autoOn = false }
+                    else { Prefs.autoMode = true; if (AutoMode.enabled(ctx)) autoOn = true else showAuto = true }
+                }
+            }
         }
         section("ABOUT") { SRow("Version", null, true) { Val(version) } }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+    if (showAuto) AutoDialog(onDismiss = { showAuto = false; Prefs.autoMode = false }) {
+        showAuto = false
+        ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
     if (showKey) KeyDialog(onDismiss = { showKey = false }) { k ->
         Prefs.aiKey = k.trim(); hasKey = k.isNotBlank(); showKey = false
@@ -385,6 +404,23 @@ private fun KeyDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 Action("Cancel", Muted(), onDismiss)
                 Spacer(Modifier.width(18.dp))
                 Action("Save", Blue()) { onSave(v) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoDialog(onDismiss: () -> Unit, onOpen: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.padding(24.dp).fillMaxWidth().resultGlass(24.dp, 5).padding(18.dp)) {
+            T("Turn on Auto Mode", 17, FontWeight.Bold)
+            T("Auto Mode uses Android\u2019s Accessibility service to notice when you select text in other apps, so the meaning opens without tapping Rune in the menu.", 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
+            T("Rune reads only the text you select. It ignores password fields, never stores anything, and sends nothing unless Online AI is on.", 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
+            T("Next: open Accessibility, choose Rune Auto Mode, and switch it on. Then come back here.", 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+                Action("Cancel", Muted(), onDismiss)
+                Spacer(Modifier.width(18.dp))
+                Action("Open Settings", Blue(), onOpen)
             }
         }
     }
