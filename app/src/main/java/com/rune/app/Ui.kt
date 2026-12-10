@@ -194,8 +194,9 @@ fun SpeakerButton(onClick: () -> Unit) {
 fun Modifier.resultGlass(r: Dp, transparency: Int): Modifier = composed {
     val d = LocalDark.current
     val s = RoundedCornerShape(r)
-    val top = 0.85f - 0.73f * transparency / 100f
-    val bot = (top - 0.07f).coerceAtLeast(0.05f)
+    // More opaque than before so the page behind does not fight with the text (0 = solid ... 100 = very transparent).
+    val top = 0.96f - 0.56f * transparency / 100f
+    val bot = (top - 0.04f).coerceAtLeast(0.05f)
     val colors = if (d) listOf(Color(60, 60, 67).copy(alpha = top), Color(28, 28, 30).copy(alpha = bot))
     else listOf(Color(238, 242, 255).copy(alpha = top), Color(184, 196, 238).copy(alpha = bot))
     this.clip(s).background(Brush.linearGradient(colors))

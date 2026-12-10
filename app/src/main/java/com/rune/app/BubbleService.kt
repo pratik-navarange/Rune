@@ -210,7 +210,7 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
             .graphicsLayer { translationX = dir * (1f - enter.value) * 64.dp.toPx(); alpha = enter.value.coerceIn(0f, 1f) }
             .pointerInput(Unit) { detectDragGestures(onDragStart = { bump++ }, onDragEnd = onDragEnd) { _, drag -> onDrag(drag.x, drag.y) } }
             .then(if (!expanded) Modifier.tap { expanded = true } else Modifier)   // tap area includes the padding below
-            .padding(start = if (right && !expanded) 16.dp else 0.dp, end = if (!right && !expanded) 16.dp else 0.dp)
+            .padding(start = if (right && !expanded) 24.dp else 0.dp, end = if (!right && !expanded) 24.dp else 0.dp)
     ) {
         Box(
             Modifier.size(w, h).clip(shape)

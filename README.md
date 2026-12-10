@@ -101,3 +101,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - It needs the same "Display over apps" permission as the pill. Tap outside or press Back to close it.
 - Look: the scan-sheet glass (full width, 26 dp corners). Text readability on busy pages depends on
   Settings > Result Transparency (move it toward Solid for a more opaque card).
+
+## 1.6.2-readable
+- Result card is more opaque (default Result Transparency gives about 85% instead of 70%), so page text behind it no longer
+  disturbs reading. Slider still works: Solid is nearly opaque, the other end is the most see-through.
+- Bubble start: when Android asks for the notification permission, the bubble now starts only after that dialog is closed.
+- Collapsed pill handle has a larger tap area.
+- If the result window cannot open, a message with the reason is shown instead of failing silently.

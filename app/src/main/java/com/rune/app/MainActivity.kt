@@ -214,7 +214,7 @@ private fun HomeScreen(tick: Int) {
     val ctx = LocalContext.current as Activity
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
     var on by remember(tick) { mutableStateOf(Prefs.bubbleOn && canDraw) }
-    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (Prefs.bubbleOn) Bubble.start(ctx) }   // start only after the permission dialog is gone
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             RuneMark(48.dp)
@@ -230,8 +230,10 @@ private fun HomeScreen(tick: Int) {
                 if (want) {
                     if (!canDraw) ctx.openOverlaySettings()
                     else {
-                        if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        Prefs.bubbleOn = true; on = true; Bubble.start(ctx)
+                        Prefs.bubbleOn = true; on = true
+                        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            notif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else Bubble.start(ctx)
                     }
                 } else { Prefs.bubbleOn = false; on = false; Bubble.stop(ctx) }
             }

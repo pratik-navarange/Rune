@@ -56,6 +56,15 @@ object ResultWindow {
 
     /** text == null opens the type-a-word box; otherwise the word or sentence is looked up right away. */
     fun show(ctx: Context, text: String?, source: String?) {
+        try {
+            showInternal(ctx, text, source)
+        } catch (e: Exception) {
+            hide()
+            Toast.makeText(ctx.applicationContext, "Could not open the Rune window: " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showInternal(ctx: Context, text: String?, source: String?) {
         val app = ctx.applicationContext
         if (!Settings.canDrawOverlays(app)) {
             Toast.makeText(app, "Allow \"Display over apps\" for Rune to see results.", Toast.LENGTH_LONG).show()
