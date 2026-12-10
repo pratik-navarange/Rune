@@ -68,7 +68,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.delay
 
 /** Lets a ComposeView live inside a Service window. */
-private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val reg = LifecycleRegistry(this)
     private val ssc = SavedStateRegistryController.create(this)
     private val vms = ViewModelStore()
@@ -148,7 +148,7 @@ class BubbleService : Service() {
             CompositionLocalProvider(LocalDark provides true) {
                 PillUi(
                     right = right, autoHide = Prefs.autoHide, outsideTick = outsideTick,
-                    onType = { startActivity(Intent(this, LookupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    onType = { ResultWindow.show(this, null, null) },
                     onScan = {
                         view.visibility = View.INVISIBLE   // keep the pill out of the screenshot
                         view.postDelayed({ view.visibility = View.VISIBLE }, 6000)

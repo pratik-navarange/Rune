@@ -139,11 +139,7 @@ class CropActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 CropScreen(bmp, onText = { t ->
                     // Hand the text to the one shared result window, then leave the screenshot.
-                    startActivity(
-                        Intent(this, LookupActivity::class.java).setAction(Intent.ACTION_PROCESS_TEXT)
-                            .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, t).putExtra("src", "scan")
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
+                    ResultWindow.show(applicationContext, t, "scan")
                     finish()
                 }) { finish() }
             }

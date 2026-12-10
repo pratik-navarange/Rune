@@ -48,83 +48,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * THE one result window for everything: selection menu "Rune", Auto Mode, the pill's Aa (word or sentence)
- * and the screen scan. Same wide glass look as the scan result.
- * It is singleTask, so a second request replaces the content instead of stacking another window.
+ * Entry point for the selection menu item "Rune" (PROCESS_TEXT). It only hands the text to the one shared
+ * ResultWindow (an overlay) and closes itself, so results never stack as separate activity windows.
  */
 class LookupActivity : ComponentActivity() {
-    private var clip by mutableStateOf<String?>(null)
-    private var sel by mutableStateOf<String?>(null)
-    private var src by mutableStateOf<String?>(null)
-    private var rid by mutableIntStateOf(0)
-    private var typeMode = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handle(intent)
-        setFinishOnTouchOutside(true)
-        setContent {
-            CompositionLocalProvider(LocalDark provides isDark()) {
-                key(rid) { LookupScreen(sel, clip, src) { finish() } }
-            }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handle(intent)
-    }
-
-    private fun handle(i: Intent) {
-        sel = if (i.action == Intent.ACTION_PROCESS_TEXT)
-            (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()?.trim()
-        else null
-        src = i.getStringExtra("src")
-        typeMode = sel == null
-        rid++
-        setupWindow(typeMode)
-    }
-
-    /** Clipboard can only be read while this window has focus (Android 10+). */
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && typeMode && Prefs.paste) {
-            val c = getSystemService(ClipboardManager::class.java).primaryClip
-            val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
-            clip = t?.takeIf { it.isNotEmpty() && it.length <= 40 }
-        }
-    }
-
-    private fun setupWindow(typeMode: Boolean) {
-        val dm = resources.displayMetrics
-        val d = dm.density
-        val blur = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled
-        val dark = when (Prefs.appear) {
-            1 -> false
-            2 -> true
-            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        }
-        val top = 0.85f - 0.73f * Prefs.transparency / 100f     // Settings > Result Transparency
-        val bot = (top - 0.07f).coerceAtLeast(0.05f)
-        val colors = if (dark) intArrayOf(AColor.argb((top * 255).toInt(), 60, 60, 67), AColor.argb((bot * 255).toInt(), 28, 28, 30))
-        else intArrayOf(AColor.argb((top * 255).toInt(), 238, 242, 255), AColor.argb((bot * 255).toInt(), 184, 196, 238))
-        window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-            cornerRadius = 26 * d
-            setStroke((1 * d).toInt(), if (dark) AColor.argb(0x30, 255, 255, 255) else AColor.argb(0xE6, 255, 255, 255))
-        })
-        window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        window.setLayout((dm.widthPixels - 32 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)   // same width as the scan result
-        val lp = window.attributes
-        lp.y = (96 * d).toInt()
-        lp.dimAmount = 0f
-        window.attributes = lp
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        if (blur) window.setBackgroundBlurRadius((40 * d).toInt())
-        window.setSoftInputMode(
-            if (typeMode) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-            else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
-        )
+        val t = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()
+        ResultWindow.show(this, t, intent.getStringExtra("src"))
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 }
 
@@ -184,7 +117,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClos
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(550); onClose() } }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (initial == null) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (initial == null) { delay(150); focus.requestFocus() } }
 
     Column(Modifier.fillMaxWidth()) {
         if (initial == null) {

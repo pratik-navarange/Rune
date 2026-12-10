@@ -238,7 +238,7 @@ private fun HomeScreen(tick: Int) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).glass(20.dp).tap { ctx.startActivity(Intent(ctx, LookupActivity::class.java)) }.padding(12.dp)) {
+            Column(Modifier.weight(1f).glass(20.dp).tap { ResultWindow.show(ctx, null, null) }.padding(12.dp)) {
                 T("Aa", 22, FontWeight.Bold, Blue()); T("Type a Word", 14, FontWeight.Bold); T("Type to look up", 12, c = Muted())
             }
             Column(Modifier.weight(1f).glass(20.dp).tap { Notice.show("Open the app you want to scan, then tap the search icon on the bubble.") }.padding(12.dp)) {

@@ -32,10 +32,7 @@ class AutoModeService : AccessibilityService() {
             if (sel == last && now - lastAt < 3000) return@Runnable
             last = sel
             lastAt = now
-            startActivity(
-                Intent(this, LookupActivity::class.java).setAction(Intent.ACTION_PROCESS_TEXT)
-                    .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, sel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+            ResultWindow.show(this, sel, null)
         }
         pending = r
         h.postDelayed(r, 700)

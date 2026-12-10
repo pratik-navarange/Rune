@@ -39,7 +39,7 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 
 ## Project map
 - Data.kt: settings, dictionary, history, saved. Ui.kt: colors, glass, switches, result card.
-- LookupActivity.kt: popover window. BubbleService.kt: floating pill. MainActivity.kt: app screens.
+- ResultWindow.kt: the ONE result window (an overlay view). LookupActivity.kt: result card UI plus the selection-menu entry that forwards to ResultWindow. BubbleService.kt: floating pill. MainActivity.kt: app screens.
 - System.kt: Bubble start/stop, Speaker, BootReceiver, RuneTileService.
 
 ## Notes
@@ -94,3 +94,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   The provider is detected from the key's start; pick it manually in Settings > Dictionary & AI > API Key if needed.
   Optional "Model" field there. If the default model name is rejected, Rune asks the provider for its model list and
   picks a fast one. Failed requests now show the provider's error text in the result window.
+
+## 1.6.1-overlay
+- The result window is now a single overlay view (ResultWindow.kt) instead of an activity, so two result windows can
+  no longer exist at the same time. Select > Rune, Auto Mode, pill Aa and Scan all call ResultWindow.show().
+- It needs the same "Display over apps" permission as the pill. Tap outside or press Back to close it.
+- Look: the scan-sheet glass (full width, 26 dp corners). Text readability on busy pages depends on
+  Settings > Result Transparency (move it toward Solid for a more opaque card).

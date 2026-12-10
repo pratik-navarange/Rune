@@ -28,15 +28,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Selection menu item "Rune" and the type-a-word window opened from the pill -->
+        <!-- Selection menu item "Rune": hands the text to the one shared result window (ResultWindow) and closes -->
         <activity
             android:name=".LookupActivity"
-            android:launchMode="singleTask"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:noHistory="true"
             android:label="Rune"
-            android:taskAffinity="com.rune.app.lookup"
-            android:theme="@style/Theme.Rune.Dialog">
+            android:theme="@style/Theme.Rune.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
