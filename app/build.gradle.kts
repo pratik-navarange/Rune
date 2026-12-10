@@ -10,8 +10,8 @@ android {
         applicationId = "com.rune.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.6.3-keyboard"
+        versionCode = 13
+        versionName = "1.6.5-appswitch"
     }
     // Fixed debug key: every cloud build is signed the same, so a new APK installs over the old one.
     signingConfigs {

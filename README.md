@@ -115,3 +115,13 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Back with the keyboard open only closes the keyboard; Back again closes the window.
 - The type window now closes cleanly (keyboard hidden, window removed immediately, composition disposed) and also closes when it loses
   focus (screenshot editor, another app), so it cannot stay on top of anything.
+
+## 1.6.4-leave
+- The result window (an overlay) no longer stays on top of Recents, Home or the screenshot editor. It closes when you press
+  Home or Recents, when the screen turns off, and when a new image is saved (a screenshot). Tapping outside and Back still close it.
+
+## 1.6.5-appswitch
+- Reliable close on Home / Recents / app switch. Settings > Permissions > App Switch Detection > Allow opens Android's
+  Usage access list: choose Rune and switch it on. While a result window is open, Rune checks twice a second which app came
+  to the foreground; if it is a different app than the one you were in, the window closes. It reads nothing else.
+- Without that permission the older signals (Home/Recents broadcast, screen off, screenshot saved) and tap-outside / Back still apply.

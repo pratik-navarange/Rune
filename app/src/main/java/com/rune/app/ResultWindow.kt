@@ -1,8 +1,15 @@
 package com.rune.app
 
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.MediaStore
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.provider.Settings
@@ -26,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -79,6 +87,10 @@ object ResultWindow {
     private var rid by mutableIntStateOf(0)
     private var typeMode = false
     private var cv: ComposeView? = null
+    private var leaveReceiver: BroadcastReceiver? = null
+    private var shotObserver: ContentObserver? = null
+    private var appWatcher: AppSwitch.Watcher? = null
+    private var graceUntil = 0L
     private var imeH by mutableIntStateOf(0)
 
     /** text == null opens the type-a-word box; otherwise the word or sentence is looked up right away. */
@@ -111,6 +123,7 @@ object ResultWindow {
             val p = lp ?: return
             applyMode(p, typeMode)
             existing.resetFocus()
+            graceUntil = SystemClock.uptimeMillis() + 1500
             existing.closeOnFocusLoss = typeMode
             wm.updateViewLayout(existing, p)
             return
@@ -157,12 +170,58 @@ object ResultWindow {
         host = h
         owner = o
         lp = p
+        graceUntil = SystemClock.uptimeMillis() + 1500
+        watchForLeaving(app)
+    }
+
+    /**
+     * The window is an overlay, so Android keeps it above Recents, Home and the screenshot editor. These signals close it
+     * as soon as the user leaves: Home/Recents, screen off, and a new image saved (a screenshot).
+     */
+    @Suppress("DEPRECATION")
+    private fun watchForLeaving(app: Context) {
+        unwatch(app)
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (i.action == Intent.ACTION_SCREEN_OFF) { hide(); return }
+                val why = i.getStringExtra("reason")
+                if (why == "homekey" || why == "recentapps" || why == "assist" || why == "lock") hide()
+            }
+        }
+        try {
+            val f = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+            f.addAction(Intent.ACTION_SCREEN_OFF)
+            ContextCompat.registerReceiver(app, r, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+            leaveReceiver = r
+        } catch (e: Exception) { }
+        if (AppSwitch.allowed(app)) {
+            val w = AppSwitch.Watcher(app) { hide() }
+            w.start()
+            appWatcher = w
+        }
+        try {
+            val ob = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) { if (SystemClock.uptimeMillis() > graceUntil) hide() }
+            }
+            app.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, ob)
+            shotObserver = ob
+        } catch (e: Exception) { }
+    }
+
+    private fun unwatch(app: Context) {
+        leaveReceiver?.let { try { app.unregisterReceiver(it) } catch (e: Exception) { } }
+        shotObserver?.let { try { app.contentResolver.unregisterContentObserver(it) } catch (e: Exception) { } }
+        leaveReceiver = null
+        shotObserver = null
+        appWatcher?.stop()
+        appWatcher = null
     }
 
     fun hide() {
         val h = host ?: return
         host = null
         imeH = 0
+        unwatch(h.context.applicationContext)
         h.hideKeyboard()
         h.visibility = View.GONE // nothing may stay drawn, even for one more frame
         val wm = h.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager

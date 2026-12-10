@@ -305,6 +305,7 @@ private fun LazyListScope.section(label: String, content: @Composable ColumnScop
 private fun SettingsScreen(tick: Int) {
     val ctx = LocalContext.current as Activity
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
+    val usageOk = remember(tick) { AppSwitch.allowed(ctx) }
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }
     var showKey by remember { mutableStateOf(false) }
     var showAuto by remember { mutableStateOf(false) }
@@ -369,6 +370,9 @@ private fun SettingsScreen(tick: Int) {
         section("PERMISSIONS") {
             SRow("Display Over Apps", null, true) {
                 if (canDraw) Val("Allowed", green()) else Action("Allow", Blue()) { ctx.openOverlaySettings() }
+            }
+            SRow("App Switch Detection", "Closes the result window when you press Home, open Recents or switch apps") {
+                if (usageOk) Val("Allowed", green()) else Action("Allow", Blue()) { AppSwitch.openSettings(ctx) }
             }
             SRow("Selection Menu") { Val("On", green()) }
             SRow("Screen Scan") { Val("Ask Each Time") }
