@@ -11,15 +11,19 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -62,8 +68,15 @@ class LookupActivity : ComponentActivity() {
 }
 
 @Composable
-fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClose: () -> Unit) {
+fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+    // Hide the keyboard once a search starts so a long answer is never covered by it.
+    val dismissKeyboard = {
+        focusManager.clearFocus()
+        try { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0) } catch (e: Exception) { }
+    }
     var shown by remember { mutableStateOf(initial) }
     var text by remember { mutableStateOf("") }
     var clipUsed by remember { mutableStateOf(false) }
@@ -117,6 +130,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClos
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(550); onClose() } }
     val focus = remember { FocusRequester() }
+    val scroll = remember(shown) { ScrollState(0) }
     LaunchedEffect(Unit) { if (initial == null) { delay(150); focus.requestFocus() } }
 
     Column(Modifier.fillMaxWidth()) {
@@ -134,7 +148,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClos
                     value = text, onValueChange = { text = it }, singleLine = true,
                     textStyle = TextStyle(color = Ink(), fontSize = 15.sp, fontFamily = RuneFont),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) shown = text.trim() }),
+                    keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) { shown = text.trim(); dismissKeyboard() } }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
@@ -142,12 +156,13 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClos
                 Box(
                     Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(fill)
-                        .tap { text = clip; shown = clip; clipUsed = true }
+                        .tap { text = clip; shown = clip; clipUsed = true; dismissKeyboard() }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) { T("Paste \u201C$clip\u201D", 13, FontWeight.SemiBold, Blue()) }
             }
         }
         shown?.let { w ->
+          Box(Modifier.heightIn(max = maxResultDp.dp).verticalScroll(scroll)) {
             val note = when {
                 sentence && !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
                 sentence && !Ai.ready -> "Add your API key in Settings to explain sentences."
@@ -177,6 +192,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClos
                 },
                 copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp
             )
+          }
         }
     }
 }

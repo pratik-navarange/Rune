@@ -108,3 +108,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Bubble start: when Android asks for the notification permission, the bubble now starts only after that dialog is closed.
 - Collapsed pill handle has a larger tap area.
 - If the result window cannot open, a message with the reason is shown instead of failing silently.
+
+## 1.6.3-keyboard
+- Long answers no longer hide behind the keyboard: the keyboard closes when you tap Search, and the result area is capped to the
+  free space (above the keyboard if it is open) and scrolls.
+- Back with the keyboard open only closes the keyboard; Back again closes the window.
+- The type window now closes cleanly (keyboard hidden, window removed immediately, composition disposed) and also closes when it loses
+  focus (screenshot editor, another app), so it cannot stay on top of anything.

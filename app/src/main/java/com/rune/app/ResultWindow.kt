@@ -9,8 +9,10 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
@@ -24,15 +26,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-/** Root of the result window: handles the Back key. */
-private class ResultHost(ctx: Context, val onBack: () -> Unit) : FrameLayout(ctx) {
+/**
+ * Root of the result window: handles Back and closes the window when it loses focus (type mode only), so it can never
+ * stay on top of the screenshot editor or another app after the user has left it.
+ */
+private class ResultHost(ctx: Context, val onBack: () -> Unit, val onFocusLost: () -> Unit) : FrameLayout(ctx) {
+    var closeOnFocusLoss = false
+    private var hadFocus = false
+    fun resetFocus() { hadFocus = false }
+
+    fun hideKeyboard() {
+        try { context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0) } catch (e: Exception) { }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) hadFocus = true
+        else if (hadFocus && closeOnFocusLoss) onFocusLost()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) onBack()
+            if (event.action == KeyEvent.ACTION_UP) {
+                // First Back only hides the keyboard (the result stays); Back with no keyboard closes the window.
+                val kb = ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                if (kb) hideKeyboard() else onBack()
+            }
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -53,6 +78,8 @@ object ResultWindow {
     private var clip by mutableStateOf<String?>(null)
     private var rid by mutableIntStateOf(0)
     private var typeMode = false
+    private var cv: ComposeView? = null
+    private var imeH by mutableIntStateOf(0)
 
     /** text == null opens the type-a-word box; otherwise the word or sentence is looked up right away. */
     fun show(ctx: Context, text: String?, source: String?) {
@@ -83,6 +110,8 @@ object ResultWindow {
         if (existing != null) {
             val p = lp ?: return
             applyMode(p, typeMode)
+            existing.resetFocus()
+            existing.closeOnFocusLoss = typeMode
             wm.updateViewLayout(existing, p)
             return
         }
@@ -96,7 +125,9 @@ object ResultWindow {
         p.y = (96 * d).toInt()
         applyMode(p, typeMode)
         val o = OverlayOwner()
-        val h = ResultHost(app) { hide() }
+        val h = ResultHost(app, { hide() }, { hide() })
+        h.closeOnFocusLoss = typeMode
+        ViewCompat.setOnApplyWindowInsetsListener(h) { _, ins -> imeH = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom; ins }
         h.setViewTreeLifecycleOwner(o)
         h.setViewTreeSavedStateRegistryOwner(o)
         h.setViewTreeViewModelStoreOwner(o)
@@ -104,12 +135,16 @@ object ResultWindow {
         cv.setViewTreeLifecycleOwner(o)
         cv.setViewTreeSavedStateRegistryOwner(o)
         cv.setViewTreeViewModelStoreOwner(o)
+        this.cv = cv
         cv.setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 key(rid) {
+                    // Room left above the keyboard (or the screen bottom): long answers scroll inside it.
+                    val room = dm.heightPixels - p.y - imeH - (24 * d).toInt()
+                    val maxResultDp = (room / d - (if (typeMode) 64 else 0)).toInt().coerceAtLeast(120)
                     // Same glass as the scan result sheet.
                     Box(Modifier.fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
-                        LookupScreen(sel, clip, src) { hide() }
+                        LookupScreen(sel, clip, src, maxResultDp) { hide() }
                     }
                 }
             }
@@ -127,10 +162,19 @@ object ResultWindow {
     fun hide() {
         val h = host ?: return
         host = null
-        try { (h.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(h) } catch (e: Exception) { }
+        imeH = 0
+        h.hideKeyboard()
+        h.visibility = View.GONE // nothing may stay drawn, even for one more frame
+        val wm = h.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        try { wm.removeViewImmediate(h) } catch (e: Exception) { try { wm.removeView(h) } catch (e2: Exception) { } }
+        try { cv?.disposeComposition() } catch (e: Exception) { }
+        cv = null
         owner?.destroy()
         owner = null
         lp = null
+        sel = null
+        src = null
+        clip = null
     }
 
     /** The type box needs keyboard focus; result-only mode must not steal focus from the app underneath. */
