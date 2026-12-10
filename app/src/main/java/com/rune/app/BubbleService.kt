@@ -150,6 +150,7 @@ class BubbleService : Service() {
                     right = right, autoHide = Prefs.autoHide, outsideTick = outsideTick,
                     onType = { ResultWindow.show(this, null, null) },
                     onScan = {
+                        ResultWindow.hide()   // a result window must never be in the screenshot
                         view.visibility = View.INVISIBLE   // keep the pill out of the screenshot
                         view.postDelayed({ view.visibility = View.VISIBLE }, 6000)
                         startActivity(Intent(this, ScanPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

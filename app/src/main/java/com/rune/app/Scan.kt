@@ -75,6 +75,7 @@ class ScanPermissionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ResultWindow.hide()
         launcher.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
     }
 }
@@ -85,6 +86,7 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ResultWindow.hide()   // last safety: nothing of Rune may be in the captured frame
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("scan", "Text Scan", NotificationManager.IMPORTANCE_MIN))
         val n = Notification.Builder(this, "scan").setSmallIcon(R.drawable.ic_stat).setContentTitle("Scanning the screen").build()

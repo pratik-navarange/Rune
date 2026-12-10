@@ -1,5 +1,13 @@
 package com.rune.app
 
+import android.view.ViewTreeObserver
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -67,6 +75,27 @@ class LookupActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Compose normally shows Cut/Copy/Paste in an Android action mode, which does not exist in an overlay window.
+ * This small replacement is drawn inside the result window instead (see LookupScreen).
+ */
+private class RuneToolbar : TextToolbar {
+    var shown by mutableStateOf(false)
+    var copy by mutableStateOf<(() -> Unit)?>(null)
+    var paste by mutableStateOf<(() -> Unit)?>(null)
+    var cut by mutableStateOf<(() -> Unit)?>(null)
+    var all by mutableStateOf<(() -> Unit)?>(null)
+    override val status: TextToolbarStatus get() = if (shown) TextToolbarStatus.Shown else TextToolbarStatus.Hidden
+    override fun showMenu(rect: Rect, onCopyRequested: (() -> Unit)?, onPasteRequested: (() -> Unit)?, onCutRequested: (() -> Unit)?, onSelectAllRequested: (() -> Unit)?) {
+        copy = onCopyRequested; paste = onPasteRequested; cut = onCutRequested; all = onSelectAllRequested
+        shown = copy != null || paste != null || cut != null || all != null
+    }
+    override fun hide() { shown = false }
+    fun items(): List<Pair<String, () -> Unit>> = listOfNotNull(
+        paste?.let { "Paste" to it }, copy?.let { "Copy" to it }, cut?.let { "Cut" to it }, all?.let { "Select all" to it }
+    )
+}
+
 @Composable
 fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -80,6 +109,27 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     var shown by remember { mutableStateOf(initial) }
     var text by remember { mutableStateOf("") }
     var clipUsed by remember { mutableStateOf(false) }
+    val tb = remember { RuneToolbar() }
+    // The clipboard can only be read while this window has focus, so try again whenever focus arrives and for a moment after opening.
+    var clipText by remember { mutableStateOf(clip) }
+    fun readClip() {
+        if (initial != null || clipText != null || !Prefs.paste) return
+        try {
+            val c = ctx.getSystemService(ClipboardManager::class.java).primaryClip
+            val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
+            if (!t.isNullOrEmpty() && t.length <= 200) clipText = t
+        } catch (e: Exception) { }
+    }
+    if (initial == null && Prefs.paste) {
+        DisposableEffect(view) {
+            val l = ViewTreeObserver.OnWindowFocusChangeListener { f -> if (f) readClip() }
+            view.viewTreeObserver.addOnWindowFocusChangeListener(l)
+            onDispose { try { view.viewTreeObserver.removeOnWindowFocusChangeListener(l) } catch (e: Exception) { } }
+        }
+        LaunchedEffect(Unit) {
+            repeat(12) { readClip(); if (clipText != null) return@LaunchedEffect; delay(250) }
+        }
+    }
     val offline = remember(shown) { shown?.let { Store.lookup(it) } }
     val sentence = shown?.trim()?.contains(' ') == true
     var online by remember(shown) { mutableStateOf<Entry?>(null) }
@@ -133,6 +183,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     val scroll = remember(shown) { ScrollState(0) }
     LaunchedEffect(Unit) { if (initial == null) { delay(150); focus.requestFocus() } }
 
+    CompositionLocalProvider(LocalTextToolbar provides tb) {
     Column(Modifier.fillMaxWidth()) {
         if (initial == null) {
             val t = Prefs.transparency / 100f
@@ -152,13 +203,21 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
-            if (clip != null && !clipUsed && text.isEmpty() && shown == null) {
+            if (tb.shown) {
+                Row(Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(fill)) {
+                    tb.items().forEach { (label, act) ->
+                        Box(Modifier.tap { act(); tb.hide() }.padding(horizontal = 12.dp, vertical = 6.dp)) { T(label, 13, FontWeight.SemiBold, Blue()) }
+                    }
+                }
+            }
+            val cl = clipText
+            if (cl != null && !clipUsed && text.isEmpty() && shown == null) {
                 Box(
                     Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(fill)
-                        .tap { text = clip; shown = clip; clipUsed = true; dismissKeyboard() }
+                        .tap { text = cl; shown = cl; clipUsed = true; dismissKeyboard() }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { T("Paste \u201C$clip\u201D", 13, FontWeight.SemiBold, Blue()) }
+                ) { T("Paste \u201C${if (cl.length > 32) cl.take(32) + "\u2026" else cl}\u201D", 13, FontWeight.SemiBold, Blue()) }
             }
         }
         shown?.let { w ->
@@ -194,5 +253,6 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             )
           }
         }
+    }
     }
 }

@@ -125,3 +125,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   Usage access list: choose Rune and switch it on. While a result window is open, Rune checks twice a second which app came
   to the foreground; if it is a different app than the one you were in, the window closes. It reads nothing else.
 - Without that permission the older signals (Home/Recents broadcast, screen off, screenshot saved) and tap-outside / Back still apply.
+
+## 1.6.6-capture
+- A result window is closed before any screen scan starts (pill search icon, permission screen, capture service), so earlier
+  result windows can no longer appear in the scanned screenshot as ghost layers.
+- Type window: the paste suggestion is read again every time the window opens and gains focus (it used to appear once).
+  Hold / tap in the text field now shows Paste, Copy, Cut and Select all as a small row inside the window, because
+  Android's own text menu cannot be shown from an overlay window.
