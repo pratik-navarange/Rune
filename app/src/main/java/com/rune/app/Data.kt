@@ -58,7 +58,9 @@ object Prefs {
     var transparency by IntPref("transparency", 20)   // 0 solid frosted ... 100 very transparent (result windows)
     var autoMode by BoolPref("autoMode", false)       // Auto Mode switch (also needs the Accessibility service enabled)
     var onlineDict by BoolPref("onlineDict", true)    // look up words missing from the offline dictionary
-    var aiKey by StrPref("aiKey", "")                 // your own Anthropic API key, stored only on this phone
+    var aiKey by StrPref("aiKey", "")                 // your own AI API key (any supported provider), stored only on this phone
+    var aiProvider by IntPref("aiProvider", 0)        // 0 Auto-detect from the key, otherwise Providers.all index + 1
+    var aiModel by StrPref("aiModel", "")             // optional model name override
 }
 
 data class Sense(val pos: String, val en: String, val hi: String, val ex: String)

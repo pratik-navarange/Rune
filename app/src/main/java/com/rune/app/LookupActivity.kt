@@ -48,12 +48,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * One floating window for everything: the selection menu item "Rune" and the pill's Aa button.
+ * THE one result window for everything: selection menu "Rune", Auto Mode, the pill's Aa (word or sentence)
+ * and the screen scan. Same wide glass look as the scan result.
  * It is singleTask, so a second request replaces the content instead of stacking another window.
  */
 class LookupActivity : ComponentActivity() {
     private var clip by mutableStateOf<String?>(null)
     private var sel by mutableStateOf<String?>(null)
+    private var src by mutableStateOf<String?>(null)
     private var rid by mutableIntStateOf(0)
     private var typeMode = false
 
@@ -63,7 +65,7 @@ class LookupActivity : ComponentActivity() {
         setFinishOnTouchOutside(true)
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
-                key(rid) { LookupScreen(sel, clip) { finish() } }
+                key(rid) { LookupScreen(sel, clip, src) { finish() } }
             }
         }
     }
@@ -78,6 +80,7 @@ class LookupActivity : ComponentActivity() {
         sel = if (i.action == Intent.ACTION_PROCESS_TEXT)
             (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()?.trim()
         else null
+        src = i.getStringExtra("src")
         typeMode = sel == null
         rid++
         setupWindow(typeMode)
@@ -107,11 +110,11 @@ class LookupActivity : ComponentActivity() {
         val colors = if (dark) intArrayOf(AColor.argb((top * 255).toInt(), 60, 60, 67), AColor.argb((bot * 255).toInt(), 28, 28, 30))
         else intArrayOf(AColor.argb((top * 255).toInt(), 238, 242, 255), AColor.argb((bot * 255).toInt(), 184, 196, 238))
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-            cornerRadius = 22 * d
+            cornerRadius = 26 * d
             setStroke((1 * d).toInt(), if (dark) AColor.argb(0x30, 255, 255, 255) else AColor.argb(0xE6, 255, 255, 255))
         })
         window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        window.setLayout(minOf((dm.widthPixels - 32 * d).toInt(), (260 * d).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
+        window.setLayout((dm.widthPixels - 32 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)   // same width as the scan result
         val lp = window.attributes
         lp.y = (96 * d).toInt()
         lp.dimAmount = 0f
@@ -126,7 +129,7 @@ class LookupActivity : ComponentActivity() {
 }
 
 @Composable
-fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
+fun LookupScreen(initial: String?, clip: String?, source: String? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var shown by remember { mutableStateOf(initial) }
     var text by remember { mutableStateOf("") }
@@ -145,7 +148,7 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
     // History, plus online dictionary lookup (and a Hinglish line from AI) for words the offline dictionary lacks.
     LaunchedEffect(shown) {
         val w = shown ?: return@LaunchedEffect
-        val src = if (initial != null) "select" else "type"
+        val src = source ?: if (initial != null) "select" else "type"
         if (offline != null || sentence || !Prefs.onlineDict) {
             withContext(Dispatchers.IO) { Store.addHistory(w, offline, src) }
         } else {
@@ -215,7 +218,7 @@ fun LookupScreen(initial: String?, clip: String?, onClose: () -> Unit) {
             val note = when {
                 sentence && !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
                 sentence && !Ai.ready -> "Add your API key in Settings to explain sentences."
-                sentence && aiFailed -> "Could not reach the AI service. Check your internet connection and API key."
+                sentence && aiFailed -> Ai.lastError.ifBlank { "Could not reach the AI service. Check your internet connection and API key." }
                 sentence -> ""
                 !Prefs.onlineDict -> "No offline definition found."
                 lookupFailed -> "No definition found. Check your internet connection."

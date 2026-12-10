@@ -135,15 +135,26 @@ class CropActivity : ComponentActivity() {
         enableEdgeToEdge()
         val bmp = ScanStore.bitmap
         if (bmp == null) { finish(); return }
-        setContent { CompositionLocalProvider(LocalDark provides isDark()) { CropScreen(bmp) { finish() } } }
+        setContent {
+            CompositionLocalProvider(LocalDark provides isDark()) {
+                CropScreen(bmp, onText = { t ->
+                    // Hand the text to the one shared result window, then leave the screenshot.
+                    startActivity(
+                        Intent(this, LookupActivity::class.java).setAction(Intent.ACTION_PROCESS_TEXT)
+                            .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, t).putExtra("src", "scan")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    finish()
+                }) { finish() }
+            }
+        }
     }
 
     override fun onDestroy() { ScanStore.bitmap = null; super.onDestroy() }
 }
 
 @Composable
-fun CropScreen(bmp: Bitmap, onClose: () -> Unit) {
-    var recognized by remember { mutableStateOf<String?>(null) }
+fun CropScreen(bmp: Bitmap, onText: (String) -> Unit, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("Drag the box over the text, then tap Scan") }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -152,8 +163,7 @@ fun CropScreen(bmp: Bitmap, onClose: () -> Unit) {
         var rect by remember(wPx, hPx) { mutableStateOf(Rect(wPx * 0.08f, hPx * 0.36f, wPx * 0.92f, hPx * 0.5f)) }
         Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
         Canvas(
-            Modifier.fillMaxSize().pointerInput(recognized == null) {
-                if (recognized != null) return@pointerInput
+            Modifier.fillMaxSize().pointerInput(Unit) {
                 var mode = 0   // 1 move, 2 TL, 3 TR, 4 BL, 5 BR
                 detectDragGestures(onDragStart = { p ->
                     val r = rect
@@ -195,13 +205,10 @@ fun CropScreen(bmp: Bitmap, onClose: () -> Unit) {
             drawRoundRect(blue, r.topLeft, r.size, CornerRadius(14.dp.toPx()), style = Stroke(2.dp.toPx()))
             listOf(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight).forEach { drawCircle(blue, 7.dp.toPx(), it) }
         }
-        if (recognized != null) {
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
-        }
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).glass(18.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
             T(if (busy) "Scanning…" else hint, 13, FontWeight.SemiBold)
         }
-        if (recognized == null) {
+        run {
             Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.glass(22.dp).tap(onClose).padding(horizontal = 24.dp, vertical = 12.dp)) { T("Cancel", 15, FontWeight.SemiBold) }
                 Box(Modifier.glass(22.dp).tap {
@@ -219,15 +226,10 @@ fun CropScreen(bmp: Bitmap, onClose: () -> Unit) {
                         .addOnSuccessListener { t ->
                             busy = false
                             val s = t.text.replace("\n", " ").trim()
-                            if (s.isEmpty()) hint = "No text found. Adjust the box and try again." else recognized = s
+                            if (s.isEmpty()) hint = "No text found. Adjust the box and try again." else onText(s)
                         }
                         .addOnFailureListener { busy = false; hint = "Scanning failed. Try again." }
                 }.padding(horizontal = 28.dp, vertical = 12.dp)) { T("Scan", 15, FontWeight.SemiBold, Blue()) }
-            }
-        }
-        recognized?.let { text ->
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
-                LookupScreen(text, null, onClose)
             }
         }
     }

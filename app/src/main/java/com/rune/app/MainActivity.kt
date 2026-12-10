@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -307,6 +308,7 @@ private fun SettingsScreen(tick: Int) {
     var showAuto by remember { mutableStateOf(false) }
     var autoOn by remember(tick) { mutableStateOf(Prefs.autoMode && AutoMode.enabled(ctx)) }
     var hasKey by remember { mutableStateOf(Prefs.aiKey.isNotBlank()) }
+    var providerLabel by remember { mutableStateOf(Ai.label()) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Title("Settings") }
@@ -327,7 +329,7 @@ private fun SettingsScreen(tick: Int) {
             SRow("Single Words", "Offline dictionary first", true) { Val("Offline", green()) }
             SwitchRow("Online Lookup", "Finds words missing from the offline dictionary", false, { Prefs.onlineDict }, { Prefs.onlineDict = it })
             SwitchRow("Online AI", "Explains sentences and adds Hinglish meanings", false, { Prefs.ai }, { Prefs.ai = it })
-            SRow("API Key", "Your Anthropic key. Stored only on this phone.") {
+            SRow("API Key", if (hasKey) "Using $providerLabel. Stored only on this phone." else "Claude, Gemini, Grok, OpenAI and more. Stored only on this phone.") {
                 Action(if (hasKey) "Change" else "Set", Blue()) { showKey = true }
             }
             SegRow("Answer Length", false, listOf("Short", "Detailed"), { Prefs.len }, { Prefs.len = it })
@@ -382,28 +384,58 @@ private fun SettingsScreen(tick: Int) {
         showAuto = false
         ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
-    if (showKey) KeyDialog(onDismiss = { showKey = false }) { k ->
-        Prefs.aiKey = k.trim(); hasKey = k.isNotBlank(); showKey = false
-        Notice.show(if (k.isBlank()) "API key removed." else "API key saved on this phone.")
+    if (showKey) KeyDialog(
+        onDismiss = { showKey = false },
+        onRemove = { Prefs.aiKey = ""; hasKey = false; providerLabel = Ai.label(); showKey = false; Notice.show("API key removed.") }
+    ) { k, pv, m ->
+        if (k.isNotBlank()) Prefs.aiKey = k.trim()
+        Prefs.aiProvider = pv
+        Prefs.aiModel = m.trim()
+        hasKey = Prefs.aiKey.isNotBlank()
+        providerLabel = Ai.label()
+        showKey = false
+        Notice.show(when {
+            !hasKey -> "Add an API key first."
+            Providers.current() == null -> "Key saved. Now choose its provider."
+            else -> "API key saved on this phone."
+        })
     }
     }
 }
 
 @Composable
-private fun KeyDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun KeyDialog(onDismiss: () -> Unit, onRemove: () -> Unit, onSave: (String, Int, String) -> Unit) {
     var v by remember { mutableStateOf("") }
+    var prov by remember { mutableIntStateOf(Prefs.aiProvider) }
+    var model by remember { mutableStateOf(Prefs.aiModel) }
+    val hasKey = Prefs.aiKey.isNotBlank()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.padding(24.dp).fillMaxWidth().resultGlass(24.dp, 5).padding(18.dp)) {
-            T("Anthropic API Key", 17, FontWeight.Bold)
-            T("Stored only on this phone. Used for sentence explanations and Hinglish meanings. Leave empty and Save to remove it.", 12, c = Muted(), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+            T("AI API Key", 17, FontWeight.Bold)
+            T("Works with Claude, Gemini, Grok, OpenAI, Groq, OpenRouter, DeepSeek and Mistral keys. Stored only on this phone and used for sentence explanations and Hinglish meanings.", 12, c = Muted(), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x2E787880)).padding(12.dp)) {
-                if (v.isEmpty()) T("sk-ant-...", 15, c = Muted())
+                if (v.isEmpty()) T(if (hasKey) "Paste a new key to replace the saved one" else "Paste your API key", 15, c = Muted())
                 BasicTextField(value = v, onValueChange = { v = it }, singleLine = true, textStyle = TextStyle(color = Ink(), fontSize = 15.sp), modifier = Modifier.fillMaxWidth())
             }
+            T("Provider", 13, FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOf("Auto") + Providers.all.map { it.name }).forEachIndexed { i, n ->
+                    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (i == prov) Blue() else Color(0x2E787880)).tap { prov = i }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        T(n, 13, FontWeight.SemiBold, if (i == prov) Color.White else Muted())
+                    }
+                }
+            }
+            T("Auto detects the provider from the key. Pick one manually if your key has no recognizable start.", 11, c = Muted(), modifier = Modifier.padding(top = 6.dp))
+            T("Model (optional)", 13, FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x2E787880)).padding(12.dp)) {
+                if (model.isEmpty()) T("Leave empty for the default model", 15, c = Muted())
+                BasicTextField(value = model, onValueChange = { model = it }, singleLine = true, textStyle = TextStyle(color = Ink(), fontSize = 15.sp), modifier = Modifier.fillMaxWidth())
+            }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+                if (hasKey) { Action("Remove Key", red(), onRemove); Spacer(Modifier.width(18.dp)) }
                 Action("Cancel", Muted(), onDismiss)
                 Spacer(Modifier.width(18.dp))
-                Action("Save", Blue()) { onSave(v) }
+                Action("Save", Blue()) { onSave(v, prov, model) }
             }
         }
     }

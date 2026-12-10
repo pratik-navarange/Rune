@@ -6,7 +6,7 @@ It deliberately does NOT use Material or Android dynamic colors. Look and feel m
 ## Build and run
 1. Android Studio (Ladybug or newer): Open this folder, let Gradle sync, Run on a phone (USB debugging on).
 2. No laptop tools? Push this folder to a private GitHub repository. `.github/workflows/build.yml` builds
-   `app-debug.apk` in the cloud (Actions tab > Build APK > artifact "Rune-debug-apk").
+   release and debug APKs in the cloud (Actions tab > Build APK > artifact "Rune-apk").
 3. On the phone: Rune > Home > turn on Floating Bubble > allow "Display over apps".
    Then select a word in any app and choose Rune from the selection menu.
 
@@ -15,7 +15,7 @@ It deliberately does NOT use Material or Android dynamic colors. Look and feel m
 |---|---|---|
 | Lookup | Selection menu item "Rune" (only when text is selectable) | LookupActivity (ACTION_PROCESS_TEXT) |
 | Lookup | Type a Word from the pill (Aa) with Paste suggestion | LookupActivity |
-| Result | Meaning, Hinglish line, Example sentence (On/Off), IPA, meaning chips 1 2 | ResultContent in Ui.kt |
+| Result | One shared result window (select, Aa, scan, Auto Mode): meaning, Hinglish line, Example sentence (On/Off), IPA, meaning chips 1 2 | ResultContent in Ui.kt |
 | Result | Pronunciation speaker (Android TTS, US/UK accent) | Speaker in System.kt |
 | Pill | iPhone volume-HUD style capsule, spring slide-in, auto-hide, drag, snap to edge, left/right | BubbleService.kt |
 | App | Home, History, Saved, Settings (all settings from the prototype) | MainActivity.kt |
@@ -24,10 +24,8 @@ It deliberately does NOT use Material or Android dynamic colors. Look and feel m
 | Scan | Text scan (OCR): pill search icon, frozen screenshot, drag a box, on-device ML Kit, result sheet | Scan.kt |
 | Data | Offline dictionary in SQLite (39 sample words with IPA and examples) | assets/dict.tsv |
 
-## Not in this version (shown as "not available yet")
-- Online AI for sentences: needs a server. Sentences show a notice. The Online AI and Answer Length settings are stored for later.
-- Dictionary Pack download: button shows a notice. Needs hosting and the Internet permission.
-- Auto Mode (Accessibility): switch is disabled.
+## Not finished yet
+- Dictionary Pack download: needs `Config.PACK_URL` (see tools/README.md).
 - Share to Rune and Reverse lookup were removed on request.
 
 ## Settings map (Prefs in Data.kt)
@@ -87,3 +85,12 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   It reads only selection events (no window content), ignores passwords and Rune itself. Android 13+ blocks accessibility
   for sideloaded apps until you open Settings > Apps > Rune > menu (three dots) > Allow restricted settings.
 - Dictionary Pack: real downloader and importer (`Pack.kt`). Build the pack with `tools/build_pack.py`, host it, set `Config.PACK_URL`.
+
+## 1.6.0-onewindow
+- ONE result window for everything. Select > Rune, Auto Mode, the pill's Aa (word or sentence) and the screen scan all open
+  the same wide glass window (the scan look: full width, 26 dp corners). A new request replaces the content.
+  After Scan, the screenshot closes and the result appears in that same window.
+- Online AI works with any of these API keys: Claude, Gemini, Grok (xAI), OpenAI, Groq, OpenRouter, DeepSeek, Mistral.
+  The provider is detected from the key's start; pick it manually in Settings > Dictionary & AI > API Key if needed.
+  Optional "Model" field there. If the default model name is rejected, Rune asks the provider for its model list and
+  picks a fast one. Failed requests now show the provider's error text in the result window.
