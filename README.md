@@ -212,3 +212,15 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Taps in the bottom 28 dp of the screen are swallowed while a card is open (the strip is touchable on purpose).
 
 - 1.7.7b: build fix, added the missing `android.view.View` import in LookupActivity.kt.
+
+## 1.7.8-taskcard
+- Frame-by-frame look at the Aa recording (6-8 s): Android shows the floating result card's own task ("Rune" icon, then a black card)
+  as the first Recents card, with a stale Chrome picture, until that task is removed. Select > Rune does not show this.
+  - The result task now has a blank name, a transparent icon and a white placeholder; no screenshot is taken of it
+    (setTaskDescription, setRecentsScreenshotEnabled(false), res/drawable/ic_blank.xml).
+  - The task is removed in onPause (when Android has committed to leave) instead of onStop, so the blank card lives a few frames shorter.
+- Edge guard removed: in the recording the bottom-edge strip never saw the swipe on this phone, and it only swallowed taps.
+
+## 1.7.9-blend
+- The result task's Recents placeholder follows the phone theme: white in light mode, black in dark mode (was always white).
+  Name and icon stay blank, no screenshot. Re-applied on every open and resume so a theme change is picked up.

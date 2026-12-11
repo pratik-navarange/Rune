@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.TextToolbarStatus
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.app.ActivityManager
 import android.content.res.Configuration
 import android.graphics.Color as AColor
 import android.graphics.drawable.ColorDrawable
@@ -90,12 +91,8 @@ class LookupActivity : ComponentActivity() {
         current = this
         if (old != null && old !== this) old.finish()
         setFinishOnTouchOutside(true)
+        applyTaskLook()
         handle(intent)
-        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, ins ->
-            val up = ins.isVisible(WindowInsetsCompat.Type.ime())
-            if (up != imeUp) { imeUp = up; syncEdge() }
-            ins
-        }
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 key(rid) {
@@ -108,46 +105,10 @@ class LookupActivity : ComponentActivity() {
         }
     }
 
-    // ---- Edge guard -------------------------------------------------------------------------------------------------
-    // The Recents / Home swipe starts with a finger on the bottom edge of the screen. A thin invisible window there sees that first
-    // touch BEFORE Android starts shrinking the app, so the card can fade out before the animation instead of riding on the shrinking
-    // Chrome for a moment. It is only present while the card is visible and the keyboard is down (so it never covers the keyboard).
-    private var edge: View? = null
-    private var imeUp = false
-    private var started = false
-    private val restore = Runnable { if (!isFinishing && hadFocus && hasWindowFocus()) showAgain() }
-
-    private fun syncEdge() { if (started && !imeUp && !isFinishing) addEdge() else removeEdge() }
-
-    private fun addEdge() {
-        if (edge != null || !Settings.canDrawOverlays(this)) return
-        val v = View(this)
-        v.setOnTouchListener { view, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { view.removeCallbacks(restore); hideSoft() }
-                // If the swipe was only a tap or got cancelled and the card is still the front window, bring it back.
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.postDelayed(restore, 600)
-            }
-            true
-        }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, (28 * resources.displayMetrics.density).toInt(),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        )
-        lp.gravity = Gravity.BOTTOM
-        try { (getSystemService(WINDOW_SERVICE) as WindowManager).addView(v, lp); edge = v } catch (e: Exception) { }
-    }
-
-    private fun removeEdge() {
-        edge?.let { it.removeCallbacks(restore); try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } catch (e: Exception) { } }
-        edge = null
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyTaskLook()
         hidden = false
         window.decorView.animate().cancel()
         window.decorView.alpha = 1f
@@ -155,9 +116,24 @@ class LookupActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        removeEdge()
         if (current === this) current = null
         super.onDestroy()
+    }
+
+    /**
+     * This task is only a floating card. If Android still lists it for a moment in Recents, it should look like part of the system:
+     * no "Rune" name or icon, no screenshot, and a plain placeholder in the phone's own theme (white in light mode, black in dark mode).
+     */
+    private fun applyTaskLook() {
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val bg = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        setTaskDescription(
+            if (Build.VERSION.SDK_INT >= 28)
+                ActivityManager.TaskDescription.Builder().setLabel(" ").setIcon(R.drawable.ic_blank)
+                    .setBackgroundColor(bg).setPrimaryColor(bg).build()
+            else @Suppress("DEPRECATION") ActivityManager.TaskDescription(" ", null, bg)
+        )
     }
 
     private var hidden = false
@@ -194,22 +170,26 @@ class LookupActivity : ComponentActivity() {
         if (hasFocus) { hadFocus = true; showAgain() } else if (hadFocus) hideSoft()
     }
 
+    // onPause only arrives once Android has really committed to leaving (Recents opened, Home, another app), never in the middle of a
+    // swipe that can still be cancelled. Removing the task now (not later in onStop) shortens the time our blank task card can show
+    // up in Recents; removing it earlier than this makes the Recents swipe bounce back.
     override fun onPause() {
         super.onPause()
-        if (!isChangingConfigurations) hideSoft()
+        hideSoft()
+        if (!isChangingConfigurations && !isFinishing) {
+            finishAndRemoveTask()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        started = true
+        applyTaskLook()   // the phone theme may have changed while we were away
         showAgain()
-        syncEdge()
     }
 
     override fun onStop() {
         super.onStop()
-        started = false
-        removeEdge()
         if (!isChangingConfigurations && !isFinishing) {
             finishAndRemoveTask()   // transition is over: now it is safe to remove the task (also removes the "Rune" entry)
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
