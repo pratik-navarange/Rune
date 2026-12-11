@@ -100,7 +100,8 @@ class LookupActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        gone = false
+        hidden = false
+        window.decorView.animate().cancel()
         window.decorView.alpha = 1f
         handle(intent)
     }
@@ -110,36 +111,56 @@ class LookupActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private var gone = false
+    private var hidden = false
     private var wasTop = false
     private var hadFocus = false
 
-    // Leaving (Home, Recents swipe, another app, screenshot editor) must remove the popup at once. Android keeps a finishing
-    // window on screen until the Recents animation ends, so besides finishing we also make the window invisible immediately,
-    // from the EARLIEST signal that arrives: window focus lost, no longer top activity, user-leave hint, or pause.
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); vanish() }
+    // Leaving (Recents swipe, Home, another app, screenshot editor): the card fades out at the first signal, but the activity is NOT
+    // finished yet. Finishing the top task while Android is running the Recents animation cancels that animation, which is the
+    // "swipe bounces back" you saw. The activity is closed only once it is really stopped (the transition is over). If the swipe is
+    // cancelled and focus comes back, the card fades in again.
+    private fun hideSoft() {
+        if (hidden || isFinishing) return
+        hidden = true
+        window.decorView.animate().cancel()
+        window.decorView.animate().alpha(0f).setDuration(110).start()
+    }
+
+    private fun showAgain() {
+        if (!hidden || isFinishing) return
+        hidden = false
+        window.decorView.animate().cancel()
+        window.decorView.animate().alpha(1f).setDuration(160).start()
+    }
+
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); hideSoft() }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) wasTop = true else if (wasTop) vanish()
+        if (isTopResumedActivity) { wasTop = true; showAgain() } else if (wasTop) hideSoft()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hadFocus = true else if (hadFocus) vanish()
+        if (hasFocus) { hadFocus = true; showAgain() } else if (hadFocus) hideSoft()
     }
 
     override fun onPause() {
         super.onPause()
-        if (!isChangingConfigurations) vanish()
+        if (!isChangingConfigurations) hideSoft()
     }
 
-    private fun vanish() {
-        if (gone) return
-        gone = true
-        window.decorView.alpha = 0f   // nothing may hang over the Recents card
-        finishAndRemoveTask()          // also removes the "Rune" task entry
-        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    override fun onResume() {
+        super.onResume()
+        showAgain()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !isFinishing) {
+            finishAndRemoveTask()   // transition is over: now it is safe to remove the task (also removes the "Rune" entry)
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        }
     }
 
     private fun handle(i: Intent) {

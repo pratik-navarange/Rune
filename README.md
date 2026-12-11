@@ -194,3 +194,11 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Result window vs Recents: during the Recents swipe Android kept the finishing window on screen until the animation ended, then removed it
   abruptly. The window now becomes invisible immediately and the task is removed (finishAndRemoveTask) from the earliest signal:
   window focus lost, no longer top activity, user-leave hint or pause.
+
+## 1.7.6-recents
+- Recents swipe bounced back while a result card was open. Cause (seen frame by frame in the screen recording): 1.7.5 removed the
+  card's task (finishAndRemoveTask) in the middle of the Recents animation, so Android cancelled the animation. Now the card only
+  fades out (110 ms) at the first leave signal (window focus lost, no longer top activity, user-leave hint, pause) and the activity
+  is finished later, in onStop, when the transition is over. If the swipe is cancelled the card fades back in.
+- Known limit: while the swipe is running Android still treats the card's task as the top task, so the task header can show "Rune"
+  for a moment. That is an Android behaviour of a separate floating task; only a window that is not an activity would avoid it.
