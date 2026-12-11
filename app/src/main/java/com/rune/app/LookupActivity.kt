@@ -100,6 +100,8 @@ class LookupActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        gone = false
+        window.decorView.alpha = 1f
         handle(intent)
     }
 
@@ -108,22 +110,36 @@ class LookupActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    // Close smoothly the moment the user leaves (Home, Recents, another app, screenshot editor) instead of
-    // staying on screen until Android finally stops the activity in the middle of the transition.
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        dismissSoft()
+    private var gone = false
+    private var wasTop = false
+    private var hadFocus = false
+
+    // Leaving (Home, Recents swipe, another app, screenshot editor) must remove the popup at once. Android keeps a finishing
+    // window on screen until the Recents animation ends, so besides finishing we also make the window invisible immediately,
+    // from the EARLIEST signal that arrives: window focus lost, no longer top activity, user-leave hint, or pause.
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); vanish() }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) wasTop = true else if (wasTop) vanish()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hadFocus = true else if (hadFocus) vanish()
     }
 
     override fun onPause() {
         super.onPause()
-        if (!isFinishing && !isChangingConfigurations) dismissSoft()
+        if (!isChangingConfigurations) vanish()
     }
 
-    private fun dismissSoft() {
-        if (isFinishing) return
-        finish()
-        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+    private fun vanish() {
+        if (gone) return
+        gone = true
+        window.decorView.alpha = 0f   // nothing may hang over the Recents card
+        finishAndRemoveTask()          // also removes the "Rune" task entry
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     private fun handle(i: Intent) {

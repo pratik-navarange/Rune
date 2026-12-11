@@ -187,3 +187,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   now 1 second and is reset whenever the selection is cleared or Auto Mode is off.
 
 - 1.7.4b: build fix, added the missing `animateFloat` import in BubbleService.kt (Unresolved reference at line 253).
+
+## 1.7.5-ioshot
+- Lit-up Aa (Auto Mode): no more pulsing. It is now an iOS-style system-blue squircle (soft top-to-bottom blue gradient, thin light edge,
+  white semibold "Aa") that springs in once and stays calm.
+- Result window vs Recents: during the Recents swipe Android kept the finishing window on screen until the animation ended, then removed it
+  abruptly. The window now becomes invisible immediately and the task is removed (finishAndRemoveTask) from the earliest signal:
+  window focus lost, no longer top activity, user-leave hint or pause.

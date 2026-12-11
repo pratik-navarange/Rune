@@ -23,6 +23,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -248,11 +250,17 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
     }
 }
 
-/** Aa while Auto Mode has a selection waiting: a softly pulsing blue badge (the pulse only runs while it is shown). */
+/** Aa while Auto Mode has a selection waiting: an iOS-style system-blue squircle that springs in once and then stays calm. */
 @Composable
 private fun HotAa() {
-    val p by rememberInfiniteTransition(label = "hot").animateFloat(0.55f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "hotA")
-    Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Blue().copy(alpha = p)), contentAlignment = Alignment.Center) {
-        T("Aa", 15, FontWeight.Bold, Color.White)
-    }
+    val sc = remember { Animatable(0.72f) }
+    LaunchedEffect(Unit) { sc.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f)) }
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.size(30.dp).graphicsLayer { scaleX = sc.value; scaleY = sc.value }
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF4FA8FF), Color(0xFF0A7AFF))))
+            .border(0.5.dp, Color.White.copy(alpha = 0.28f), shape),
+        contentAlignment = Alignment.Center
+    ) { T("Aa", 15, FontWeight.SemiBold, Color.White) }
 }
