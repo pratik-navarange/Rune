@@ -210,3 +210,5 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   touch of the Recents/Home swipe and fades the card out before the shrink starts. If the touch ends without leaving the app, the card
   fades back after 0.6 s. Needs "Display over apps" (the pill already requires it); without it nothing changes.
 - Taps in the bottom 28 dp of the screen are swallowed while a card is open (the strip is touchable on purpose).
+
+- 1.7.7b: build fix, added the missing `android.view.View` import in LookupActivity.kt.
