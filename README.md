@@ -203,9 +203,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Known limit: while the swipe is running Android still treats the card's task as the top task, so the task header can show "Rune"
   for a moment. That is an Android behaviour of a separate floating task; only a window that is not an activity would avoid it.
 
-## 1.7.8-label
-- 1.7.7 (focusable overlay card) was a wrong turn and is dropped: a focusable overlay sits above the launcher, so Android keeps giving it
-  window focus in Recents and the card stayed visible there. The result card is the 1.7.6 activity again.
-- The card's task now has an empty name (setTaskDescription), so Recents should not draw a "Rune" header while you swipe.
-- Nothing else changed. Still open: the card's task is animated together with Chrome during the swipe (Android behaviour for a floating
-  activity). Needs a screen recording with the card open to look at the exact frames.
+## 1.7.7-edgeguard
+- Checked against screen recordings: select > Rune on 1.7.6 already swipes to Recents cleanly (no bounce, header "Chrome"), but the card
+  still rides on the shrinking Chrome for about 150 ms before fading, because the activity callbacks only arrive after the shrink began.
+- New edge guard: while the card is visible and the keyboard is down, a 28 dp invisible overlay strip at the bottom edge sees the first
+  touch of the Recents/Home swipe and fades the card out before the shrink starts. If the touch ends without leaving the app, the card
+  fades back after 0.6 s. Needs "Display over apps" (the pill already requires it); without it nothing changes.
+- Taps in the bottom 28 dp of the screen are swallowed while a card is open (the strip is touchable on purpose).
