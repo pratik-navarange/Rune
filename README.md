@@ -185,3 +185,5 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   Recents card and vanishes mid-transition.
 - Auto Mode toggled off and on: the same word selected again within 3 seconds was ignored as a duplicate. The duplicate check is
   now 1 second and is reset whenever the selection is cleared or Auto Mode is off.
+
+- 1.7.4b: build fix, added the missing `animateFloat` import in BubbleService.kt (Unresolved reference at line 253).

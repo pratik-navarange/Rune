@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 19
-        versionName = "1.7.4-pillsignal"
+        versionName = "1.7.4b-pillsignal"
     }
     // Fixed debug key: every cloud build is signed the same, so a new APK installs over the old one.
     signingConfigs {
