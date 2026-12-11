@@ -202,3 +202,13 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   is finished later, in onStop, when the transition is over. If the swipe is cancelled the card fades back in.
 - Known limit: while the swipe is running Android still treats the card's task as the top task, so the task header can show "Rune"
   for a moment. That is an Android behaviour of a separate floating task; only a window that is not an activity would avoid it.
+
+## 1.7.7-overlaycard
+- Result card (pill Aa, Scan, select > Rune, Auto Mode) is again an overlay window, but now a FOCUSABLE one (ResultWindow.kt), so it is not a task
+  any more: no Recents animation group, no "Rune" task header, nothing that can make the Recents swipe bounce back.
+- It closes the moment another window takes focus (Home, Recents, screenshot editor, notification shade, another app, screen off), on tap
+  outside and on Back. It fades at once and is removed 250 ms later if focus has not come back (so a focus flicker does not close it).
+- Select > Rune uses SelectActivity, a window-less activity (Theme.NoDisplay) that hands the text to the card and finishes at once.
+- LookupActivity stays only as a fallback for when "Display over apps" is not allowed.
+- Known limits: while a card is open Chrome has no window focus (as before); a screenshot taken with the card open contains the card, and
+  the card closes when the screenshot editor takes focus. Not compiled or tested by the author's tooling.
