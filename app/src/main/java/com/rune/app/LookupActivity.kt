@@ -1,42 +1,38 @@
 package com.rune.app
 
-import android.view.ViewTreeObserver
-import androidx.compose.foundation.layout.Row
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color as AColor
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,26 +45,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * THE one result window of Rune (a dialog-style activity) for select > Rune, Auto Mode, the pill's Aa and Scan.
- * Because it is a real activity, Android itself removes it when you take a screenshot, press Home, open Recents
- * or switch apps (noHistory). singleInstance plus the `current` check make sure two result windows never exist together.
+ * Selection-menu entry (ACTION_PROCESS_TEXT) and fallback window when "Display over apps" is not granted.
+ * When overlay permission IS granted, forwards straight to ResultWindow (overlay) and removes its own task
+ * immediately before drawing a frame, so Recents never sees a Rune task.
  */
 class LookupActivity : ComponentActivity() {
     companion object { @Volatile var current: LookupActivity? = null }
@@ -80,17 +77,25 @@ class LookupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Settings.canDrawOverlays(this)) {
+            val t = extractText(intent)
+            val s = intent.getStringExtra("src") ?: "select"
+            finishAndRemoveTask()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+            Handler(Looper.getMainLooper()).postDelayed({ ResultWindow.show(applicationContext, t, s) }, 40)
+            return
+        }
+
         val old = current
         current = this
         if (old != null && old !== this) old.finish()
         setFinishOnTouchOutside(true)
-        // Recents shows this floating task for a moment while you swipe: give it an empty name so no "Rune" header is drawn.
-        @Suppress("DEPRECATION") setTaskDescription(android.app.ActivityManager.TaskDescription(" "))
+        if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         handle(intent)
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 key(rid) {
-                    // Same glass as the scan result sheet.
                     Box(Modifier.fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
                         LookupScreen(sel, null, src, maxDp) { finish() }
                     }
@@ -104,6 +109,7 @@ class LookupActivity : ComponentActivity() {
         setIntent(intent)
         hidden = false
         window.decorView.animate().cancel()
+        window.decorView.visibility = View.VISIBLE
         window.decorView.alpha = 1f
         handle(intent)
     }
@@ -117,22 +123,20 @@ class LookupActivity : ComponentActivity() {
     private var wasTop = false
     private var hadFocus = false
 
-    // Leaving (Recents swipe, Home, another app, screenshot editor): the card fades out at the first signal, but the activity is NOT
-    // finished yet. Finishing the top task while Android is running the Recents animation cancels that animation, which is the
-    // "swipe bounces back" you saw. The activity is closed only once it is really stopped (the transition is over). If the swipe is
-    // cancelled and focus comes back, the card fades in again.
     private fun hideSoft() {
         if (hidden || isFinishing) return
         hidden = true
         window.decorView.animate().cancel()
-        window.decorView.animate().alpha(0f).setDuration(110).start()
+        window.decorView.alpha = 0f
+        window.decorView.visibility = View.INVISIBLE
     }
 
     private fun showAgain() {
         if (!hidden || isFinishing) return
         hidden = false
         window.decorView.animate().cancel()
-        window.decorView.animate().alpha(1f).setDuration(160).start()
+        window.decorView.visibility = View.VISIBLE
+        window.decorView.alpha = 1f
     }
 
     override fun onUserLeaveHint() { super.onUserLeaveHint(); hideSoft() }
@@ -160,14 +164,17 @@ class LookupActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations && !isFinishing) {
-            finishAndRemoveTask()   // transition is over: now it is safe to remove the task (also removes the "Rune" entry)
+            finishAndRemoveTask()
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
     }
 
-    private fun handle(i: Intent) {
-        val t = (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
+    private fun extractText(i: Intent): String? =
+        (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
             ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun handle(i: Intent) {
+        val t = extractText(i)
         sel = t
         src = i.getStringExtra("src")
         rid++
@@ -186,20 +193,27 @@ class LookupActivity : ComponentActivity() {
         lp.softInputMode = (if (typeMode) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN) or
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         window.attributes = lp
-        // The keyboard is hidden after a search, so the answer may use the rest of the screen.
-        maxDp = ((dm.heightPixels - lp.y) / d - 24 - (if (typeMode) 70 else 0)).toInt().coerceAtLeast(160)
+        maxDp = ((dm.heightPixels - lp.y) / d - 48 - (if (typeMode) 70 else 0)).toInt().coerceAtLeast(160)
     }
 }
 
 @Composable
-fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {
+internal fun LookupScreen(
+    initial: String?,
+    clip: String?,
+    source: String? = null,
+    maxResultDp: Int = 100000,
+    overlayToolbar: RuneTextToolbar? = null,
+    onFieldFocus: ((Boolean) -> Unit)? = null,
+    onClose: () -> Unit
+) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val focusManager = LocalFocusManager.current
-    // Hide the keyboard once a search starts so a long answer is never covered by it.
     val dismissKeyboard = {
         focusManager.clearFocus()
-        try { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0) } catch (e: Exception) { }
+        onFieldFocus?.invoke(false)
+        try { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0) } catch (_: Exception) { }
     }
     var shown by remember { mutableStateOf(initial) }
     LaunchedEffect(Unit) { Speaker.warm(ctx) }
@@ -209,19 +223,17 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     var online by remember(shown) { mutableStateOf<Entry?>(null) }
     var lookingUp by remember(shown) { mutableStateOf(false) }
     var lookupFailed by remember(shown) { mutableStateOf(false) }
-    var netFailed by remember(shown) { mutableStateOf(false) }   // true only when a network problem (not "no such word") stopped the lookup
+    var netFailed by remember(shown) { mutableStateOf(false) }
     val entry = online ?: offline
     var saved by remember(shown, entry?.word) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase().take(80)) } ?: false) }
     var aiAns by remember(shown) { mutableStateOf<AiAnswer?>(null) }
     var aiLoading by remember(shown) { mutableStateOf(false) }
     var aiFailed by remember(shown) { mutableStateOf(false) }
 
-    // History, plus online dictionary lookup (and a Hinglish line from AI) for words the offline dictionary lacks.
     LaunchedEffect(shown) {
         val w = shown ?: return@LaunchedEffect
         val src = source ?: if (initial != null) "select" else "type"
         if (offline != null || sentence || !Prefs.onlineDict) {
-            // Pack words have no Hinglish line yet: ask the AI once, then remember it on the phone.
             var shownEntry = offline
             if (offline != null && !sentence && Prefs.style == 0 && Prefs.ai && Ai.ready && offline.senses[0].hi.isBlank()) {
                 val hi = Ai.hinglish(offline.word, offline.senses[0].en)
@@ -238,7 +250,6 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             val res = OnlineDict.lookup(w)
             var r: Entry? = (res as? DictResult.Found)?.entry
             val fromAi = r == null
-            // No dictionary entry (rare word, or the dictionaries could not be reached): let the AI define it when a key is set.
             if (r == null && Prefs.ai && Ai.ready) r = Ai.define(w)
             lookingUp = false
             if (r == null) {
@@ -255,7 +266,6 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                         online = fin
                     }
                 }
-                // Dictionary results are remembered for offline use. AI-made definitions are not, so a wrong guess never sticks.
                 withContext(Dispatchers.IO) { if (!fromAi) Store.cache(fin); Store.addHistory(w, fin, src) }
             }
         }
@@ -264,7 +274,6 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
         val w = shown
         if (w != null && sentence && Prefs.ai && Ai.ready) {
             aiLoading = true
-            // English and Hinglish are asked at the same time. English appears first, Hinglish fills in when it arrives.
             coroutineScope {
                 val hiJob = if (Prefs.style == 0) async { Ai.explainHi(w) } else null
                 val en = Ai.explainEn(w)
@@ -299,62 +308,93 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             ) {
                 if (text.isEmpty()) T("Word or Sentence", 15, c = Muted())
                 BasicTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
+                    value = text,
+                    onValueChange = { text = it; overlayToolbar?.hide() },
+                    singleLine = true,
                     textStyle = TextStyle(color = Ink(), fontSize = 15.sp, fontFamily = RuneFont),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) { shown = text.trim(); dismissKeyboard() } }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                    keyboardActions = KeyboardActions(onSearch = {
+                        if (text.isNotBlank()) {
+                            overlayToolbar?.hide()
+                            shown = text.trim()
+                            dismissKeyboard()
+                        }
+                    }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged {
+                        onFieldFocus?.invoke(it.isFocused)
+                        if (!it.isFocused) overlayToolbar?.hide()
+                    }
                 )
             }
-            // ONE paste button. It reads the clipboard at the moment you tap it, so it works every time.
-            if (Prefs.paste && text.isEmpty()) {
+            val menu = overlayToolbar?.actions
+            if (menu != null) {
+                Row(
+                    Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    @Composable
+                    fun chip(label: String, act: (() -> Unit)?) {
+                        if (act != null) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(14.dp)).background(fill)
+                                    .tap { act(); overlayToolbar.hide() }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) { T(label, 13, FontWeight.SemiBold, Blue()) }
+                        }
+                    }
+                    chip("Cut", menu.onCut)
+                    chip("Copy", menu.onCopy)
+                    chip("Paste", menu.onPaste)
+                    chip("Select All", menu.onSelectAll)
+                }
+            } else if (Prefs.paste && text.isEmpty()) {
                 Box(
                     Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(fill)
                         .tap {
-                            val c = try { ctx.getSystemService(ClipboardManager::class.java).primaryClip } catch (e: Exception) { null }
-                            val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
-                            if (t.isNullOrEmpty()) Toast.makeText(ctx, "Clipboard is empty.", Toast.LENGTH_SHORT).show()
-                            else { text = t.take(600); shown = text.trim(); dismissKeyboard() }
+                            val c = try { ctx.getSystemService(ClipboardManager::class.java).primaryClip } catch (_: Exception) { null }
+                            val tClip = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
+                            if (tClip.isNullOrEmpty()) Toast.makeText(ctx, "Clipboard is empty.", Toast.LENGTH_SHORT).show()
+                            else { text = tClip.take(600); shown = text.trim(); dismissKeyboard() }
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) { T("Paste", 13, FontWeight.SemiBold, Blue()) }
             }
         }
         shown?.let { w ->
-          Box(Modifier.heightIn(max = maxResultDp.dp).verticalScroll(scroll)) {
-            val note = when {
-                sentence && !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
-                sentence && !Ai.ready -> "Add your API key in Settings to explain sentences."
-                sentence && aiFailed -> Ai.lastError.ifBlank { "Could not reach the AI service. Check your internet connection and API key." }
-                sentence -> ""
-                !Prefs.onlineDict -> "No offline definition found."
-                lookupFailed && netFailed -> "Could not reach the dictionary. Check your internet connection and try again."
-                lookupFailed -> "No definition found for \u201C" + w.trim() + "\u201D." +
-                    (if (!Ai.ready) " Add an API key in Settings to look up rare words with AI." else if (Ai.lastError.isNotBlank()) " " + Ai.lastError else "")
-                else -> ""
+            Box(Modifier.heightIn(max = maxResultDp.dp).verticalScroll(scroll)) {
+                val note = when {
+                    sentence && !Prefs.ai -> "Online AI is turned off. You can turn it on in Settings."
+                    sentence && !Ai.ready -> "Add your API key in Settings to explain sentences."
+                    sentence && aiFailed -> Ai.lastError.ifBlank { "Could not reach the AI service. Check your internet connection and API key." }
+                    sentence -> ""
+                    !Prefs.onlineDict -> "No offline definition found."
+                    lookupFailed && netFailed -> "Could not reach the dictionary. Check your internet connection and try again."
+                    lookupFailed -> "No definition found for \u201C" + w.trim() + "\u201D." +
+                        (if (!Ai.ready) " Add an API key in Settings to look up rare words with AI." else if (Ai.lastError.isNotBlank()) " " + Ai.lastError else "")
+                    else -> ""
+                }
+                val a = aiAns
+                ResultContent(
+                    word = w, entry = entry, note = note, saved = saved,
+                    onSpeak = { Speaker.say(ctx, entry?.word ?: w) },
+                    onSave = { i ->
+                        val s = entry?.senses?.getOrNull(i)
+                        saved = Store.toggleSaved(entry?.word ?: w.lowercase().take(80), s?.en ?: a?.en ?: "", s?.hi ?: a?.hi ?: "")
+                    },
+                    onCopy = { i ->
+                        val s = entry?.senses?.getOrNull(i)
+                        val tOut = when {
+                            entry != null && s != null -> "${entry.word}: ${s.en} ${s.hi}".trim()
+                            a != null -> "$w\n${a.en}\n${a.hi}".trim()
+                            else -> w
+                        }
+                        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rune", tOut))
+                        copied = true
+                    },
+                    copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp
+                )
             }
-            val a = aiAns
-            ResultContent(
-                word = w, entry = entry, note = note, saved = saved,
-                onSpeak = { Speaker.say(ctx, entry?.word ?: w) },
-                onSave = { i ->
-                    val s = entry?.senses?.getOrNull(i)
-                    saved = Store.toggleSaved(entry?.word ?: w.lowercase().take(80), s?.en ?: a?.en ?: "", s?.hi ?: a?.hi ?: "")
-                },
-                onCopy = { i ->
-                    val s = entry?.senses?.getOrNull(i)
-                    val t = when {
-                        entry != null && s != null -> "${entry.word}: ${s.en} ${s.hi}".trim()
-                        a != null -> "$w\n${a.en}\n${a.hi}".trim()
-                        else -> w
-                    }
-                    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rune", t))
-                    copied = true
-                },
-                copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp
-            )
-          }
         }
     }
 }
