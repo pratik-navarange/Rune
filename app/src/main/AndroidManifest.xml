@@ -30,31 +30,22 @@
             </intent-filter>
         </activity>
 
-        <!-- The result card is an overlay window (ResultWindow.kt). The selection-menu entry "Rune" is this window-less activity. -->
+        <!-- The one result window: selection menu "Rune", Auto Mode, pill Aa and Scan all open this activity -->
         <activity
-            android:name=".SelectActivity"
+            android:name=".LookupActivity"
             android:exported="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.rune.app.lookup"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:label="Rune"
-            android:theme="@style/Theme.Rune.NoDisplay">
+            android:theme="@style/Theme.Rune.Dialog">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-
-        <!-- Fallback only: used when "Display over apps" is not allowed. A dialog-style activity with the same card. -->
-        <activity
-            android:name=".LookupActivity"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.rune.app.lookup"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:label="Rune"
-            android:theme="@style/Theme.Rune.Dialog" />
 
         <!-- Phase 2: text scan (screen capture + on-device OCR) -->
         <activity android:name=".ScanPermissionActivity" android:exported="false" android:excludeFromRecents="true"

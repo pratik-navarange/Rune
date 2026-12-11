@@ -84,6 +84,8 @@ class LookupActivity : ComponentActivity() {
         current = this
         if (old != null && old !== this) old.finish()
         setFinishOnTouchOutside(true)
+        // Recents shows this floating task for a moment while you swipe: give it an empty name so no "Rune" header is drawn.
+        @Suppress("DEPRECATION") setTaskDescription(android.app.ActivityManager.TaskDescription(" "))
         handle(intent)
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
