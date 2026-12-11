@@ -108,6 +108,24 @@ class LookupActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    // Close smoothly the moment the user leaves (Home, Recents, another app, screenshot editor) instead of
+    // staying on screen until Android finally stops the activity in the middle of the transition.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        dismissSoft()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!isFinishing && !isChangingConfigurations) dismissSoft()
+    }
+
+    private fun dismissSoft() {
+        if (isFinishing) return
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+    }
+
     private fun handle(i: Intent) {
         val t = (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
             ?.toString()?.trim()?.takeIf { it.isNotEmpty() }

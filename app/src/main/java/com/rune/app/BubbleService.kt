@@ -19,6 +19,10 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -150,7 +154,7 @@ class BubbleService : Service() {
             CompositionLocalProvider(LocalDark provides true) {
                 PillUi(
                     right = right, autoHide = Prefs.autoHide, outsideTick = outsideTick,
-                    onType = { ResultWindow.show(this, null, null) },
+                    onType = { ResultWindow.show(this, AutoSignal.take(), null) },   // lit up by Auto Mode: opens the selected text; otherwise the type box
                     onScan = {
                         ResultWindow.hide()   // a result window must never be in the screenshot
                         view.visibility = View.INVISIBLE   // keep the pill out of the screenshot
@@ -201,8 +205,10 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
     var expanded by remember { mutableStateOf(true) }
     var bump by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { enter.animateTo(1f, motion()) }
-    LaunchedEffect(outsideTick) { if (outsideTick > 0 && Prefs.autoHide) expanded = false }
-    LaunchedEffect(expanded, bump) { if (expanded && Prefs.autoHide) { delay(3500); expanded = false } }
+    val autoSel = AutoSignal.sel   // text selected in another app (Auto Mode): lights up Aa
+    LaunchedEffect(autoSel) { if (autoSel != null) { expanded = true; bump++ } }
+    LaunchedEffect(outsideTick) { if (outsideTick > 0 && Prefs.autoHide && AutoSignal.sel == null) expanded = false }
+    LaunchedEffect(expanded, bump, autoSel) { if (expanded && Prefs.autoHide) { delay(if (autoSel != null) 6500 else 3500); expanded = false } }
     val w by animateDpAsState(if (expanded) 38.dp else 7.dp, motion(), label = "w")
     val h by animateDpAsState(if (expanded) 88.dp else 62.dp, motion(), label = "h")
     val iconAlpha by animateFloatAsState(if (expanded) 1f else 0f, motion(), label = "a")
@@ -227,7 +233,7 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
                 verticalArrangement = Arrangement.SpaceAround, horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.size(30.dp).then(if (expanded) Modifier.tap { bump++; onType() } else Modifier), contentAlignment = Alignment.Center) {
-                    T("Aa", 15, FontWeight.Bold, Color.White)
+                    if (autoSel != null) HotAa() else T("Aa", 15, FontWeight.Bold, Color.White)
                 }
                 Box(Modifier.size(30.dp).then(if (expanded) Modifier.tap { bump++; onScan() } else Modifier), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(18.dp)) {
@@ -238,5 +244,14 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
                 }
             }
         }
+    }
+}
+
+/** Aa while Auto Mode has a selection waiting: a softly pulsing blue badge (the pulse only runs while it is shown). */
+@Composable
+private fun HotAa() {
+    val p by rememberInfiniteTransition(label = "hot").animateFloat(0.55f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "hotA")
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Blue().copy(alpha = p)), contentAlignment = Alignment.Center) {
+        T("Aa", 15, FontWeight.Bold, Color.White)
     }
 }

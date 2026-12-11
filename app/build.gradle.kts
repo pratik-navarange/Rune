@@ -10,8 +10,8 @@ android {
         applicationId = "com.rune.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.7.3-fulldict"
+        versionCode = 19
+        versionName = "1.7.4-pillsignal"
     }
     // Fixed debug key: every cloud build is signed the same, so a new APK installs over the old one.
     signingConfigs {

@@ -175,3 +175,13 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Words that WordNet does not have (names, slang, new words, rare compounds) still go to dictionaryapi.dev, Wiktionary and then the AI (1.7.2).
 - Credit: WordNet 3.0 (c) Princeton University, https://wordnet.princeton.edu/license-and-commercial-use (keep this notice in the app credits if you publish).
 - Not compiled or tested by the author's tooling.
+
+## 1.7.4-pillsignal
+- Auto Mode no longer shows an Explain button. Select text in another app and the floating pill expands and its Aa pulses blue
+  for about 6 seconds. Tap Aa to open the result for that text; ignore it and the selection menu (Copy etc.) works as usual.
+  While Aa is lit it opens the selected text, otherwise it opens the type box. Needs the Floating Bubble on.
+  Settings > Open Without Asking opens the result directly instead.
+- Result window closes smoothly (fade) as soon as you go Home, open Recents or switch apps, so it no longer hangs over the
+  Recents card and vanishes mid-transition.
+- Auto Mode toggled off and on: the same word selected again within 3 seconds was ignored as a duplicate. The duplicate check is
+  now 1 second and is reset whenever the selection is cleared or Auto Mode is off.
