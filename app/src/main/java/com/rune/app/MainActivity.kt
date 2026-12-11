@@ -348,11 +348,9 @@ private fun SettingsScreen(tick: Int) {
             SRow("Base Dictionary", "Installed with the app", true) { Val("On", green()) }
             when (Pack.state) {
                 1 -> SRow("Full Dictionary", "Downloading to your phone") { Val("${Pack.percent}%") }
-                2 -> SRow("Full Dictionary", "${Pack.count} words installed") { Action("Remove", red()) { Pack.remove() } }
-                else -> SRow("Full Dictionary", if (Pack.state == 3) "Download failed. Check the link and your internet." else if (Config.PACK_URL.isBlank()) "Link not set up yet. See tools/README.md." else "More words and examples") {
-                    Action(if (Pack.state == 3) "Retry" else "Download", Blue()) {
-                        if (Config.PACK_URL.isBlank()) Notice.show("Dictionary Pack link is not set up yet. See tools/README.md.") else Pack.start(ctx)
-                    }
+                2 -> SRow("Full Dictionary", "${Pack.count} words installed (WordNet)") { Action("Remove", red()) { Pack.remove() } }
+                else -> SRow("Full Dictionary", if (Pack.state == 3) "Download failed: ${Pack.error}" else "About 85,000 words, works offline (about 10 MB download)") {
+                    Action(if (Pack.state == 3) "Retry" else "Download", Blue()) { Pack.start(ctx) }
                 }
             }
         }
@@ -371,17 +369,15 @@ private fun SettingsScreen(tick: Int) {
             SRow("Display Over Apps", null, true) {
                 if (canDraw) Val("Allowed", green()) else Action("Allow", Blue()) { ctx.openOverlaySettings() }
             }
-            SRow("App Switch Detection", "Closes the result window when you press Home, open Recents or switch apps") {
-                if (usageOk) Val("Allowed", green()) else Action("Allow", Blue()) { AppSwitch.openSettings(ctx) }
-            }
             SRow("Selection Menu") { Val("On", green()) }
             SRow("Screen Scan") { Val("Ask Each Time") }
-            SRow("Auto Mode", "Opens the meaning as soon as you select text") {
+            SRow("Auto Mode", "Shows an Explain button when you select text") {
                 RuneSwitch(autoOn) { want ->
                     if (!want) { Prefs.autoMode = false; autoOn = false }
                     else { Prefs.autoMode = true; if (AutoMode.enabled(ctx)) autoOn = true else showAuto = true }
                 }
             }
+            SwitchRow("Open Without Asking", "Auto Mode opens the result right away, without the Explain button", false, { Prefs.autoDirect }, { Prefs.autoDirect = it })
         }
         section("ABOUT") { SRow("Version", null, true) { Val(version) } }
         item { Spacer(Modifier.height(16.dp)) }
@@ -452,7 +448,7 @@ private fun AutoDialog(onDismiss: () -> Unit, onOpen: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.padding(24.dp).fillMaxWidth().resultGlass(24.dp, 5).padding(18.dp)) {
             T("Turn on Auto Mode", 17, FontWeight.Bold)
-            T("Auto Mode uses Android\u2019s Accessibility service to notice when you select text in other apps, so the meaning opens without tapping Rune in the menu.", 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
+            T("Auto Mode uses Android\u2019s Accessibility service to notice when you select text in other apps, so an Explain button appears when you select text. Nothing opens until you tap it.", 13, c = Muted(), modifier = Modifier.padding(top = 6.dp))
             T("Rune reads only the text you select. It ignores password fields, never stores anything, and sends nothing unless Online AI is on.", 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
             T("Next: open Accessibility, choose Rune Auto Mode, and switch it on. Then come back here.", 13, c = Muted(), modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {

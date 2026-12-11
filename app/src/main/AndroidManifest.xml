@@ -30,14 +30,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Selection menu item "Rune": hands the text to the one shared result window (ResultWindow) and closes -->
+        <!-- The one result window: selection menu "Rune", Auto Mode, pill Aa and Scan all open this activity -->
         <activity
             android:name=".LookupActivity"
             android:exported="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.rune.app.lookup"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:label="Rune"
-            android:theme="@style/Theme.Rune.Translucent">
+            android:theme="@style/Theme.Rune.Dialog">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />

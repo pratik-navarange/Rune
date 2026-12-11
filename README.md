@@ -132,3 +132,46 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Type window: the paste suggestion is read again every time the window opens and gains focus (it used to appear once).
   Hold / tap in the text field now shows Paste, Copy, Cut and Select all as a small row inside the window, because
   Android's own text menu cannot be shown from an overlay window.
+
+## 1.7.0-activity
+- The result window is again a real (dialog-style) activity, but the only one: LookupActivity is singleInstance, noHistory, and
+  closes any older copy of itself when a new one starts. Select > Rune, Auto Mode, pill Aa and Scan all call ResultWindow.show().
+- Because it is a real activity, Android itself removes it when you take a screenshot, press Home, open Recents or switch apps.
+  No Usage Access, overlay timing or screenshot-folder watching is needed any more (App Switch Detection setting removed).
+- Type window: one "Paste" button. It reads the clipboard when you tap it and searches at once. Touch-and-hold in the text box
+  shows Android's own Paste/Copy/Cut menu again.
+- Result card is still the scan-sheet glass (full width, 26 dp corners).
+
+## 1.7.1-autochip
+- Pill: a collapsed handle now expands the moment a finger touches it (before: only after a perfectly still tap, so a small
+  wobble counted as a drag). Larger touch area around the handle.
+- Auto Mode: selecting text no longer opens the result by itself. A small "Explain" button appears at the top for 5 seconds;
+  tap it to open the result, or ignore it and use Copy or any other option of the selection menu. Selecting something
+  else or clearing the selection removes the button. Settings > Open Without Asking brings the old direct behaviour back.
+
+## 1.7.2-steady
+- "No definition found. Check your internet connection." no longer covers two different cases. Before, any miss (the word is not in
+  dictionaryapi.dev, a timeout, a rate limit) showed the same internet message. Now:
+  - dictionaryapi.dev is asked first (spelling variants in parallel, one automatic retry on timeout / 429 / 5xx),
+    then Wiktionary (covers rare words and compounds such as "expressman", "veinlets" -> "veinlet").
+  - If both have no entry and an API key is set, the AI defines the word (AI-made definitions are not saved to the offline dictionary).
+  - The message now says either "Could not reach the dictionary. Check your internet connection and try again." (real network problem)
+    or "No definition found for "word"." (the word does not exist in any source).
+- Pronunciation speaker: the text-to-speech engine is started when the app starts and when a result window opens, the accent is set only
+  when it changes, and a dead engine is restarted automatically. The first tap no longer waits for the engine to boot.
+- Sentence explanation: English and Hinglish are now two small requests sent at the same time (before: one long JSON reply with both).
+  English appears first, Hinglish fills in below it. Shorter token limits, one automatic retry on temporary errors, the same sentence is
+  instant the second time (in-memory cache), and an auto-picked model name is remembered instead of being asked again after every restart.
+- Not compiled or tested by the author's tooling.
+
+## 1.7.3-fulldict
+- Settings > Dictionary Pack > Download now works without any setup. Before, it needed `Config.PACK_URL`, which was empty, so there was nothing to download.
+  The phone now downloads Princeton WordNet (about 10 MB, free, from the public NLTK data repository on GitHub) and builds the offline dictionary
+  itself: about 85,000 single words with up to 3 meanings (commonest meaning of each part of speech first), examples, plus irregular forms
+  (ran, mice, better ...). It takes under a minute on Wi-Fi. If the download fails, the row shows the reason (for example "HTTP 404").
+- `Config.PACK_URL` is now optional: if you ever set it, that file is used instead of WordNet.
+- Words from the pack have no Hinglish line or IPA. When Online AI is on, a pack word gets its Hinglish line from the AI the first time and it is
+  saved on the phone, so the next lookup is offline.
+- Words that WordNet does not have (names, slang, new words, rare compounds) still go to dictionaryapi.dev, Wiktionary and then the AI (1.7.2).
+- Credit: WordNet 3.0 (c) Princeton University, https://wordnet.princeton.edu/license-and-commercial-use (keep this notice in the app credits if you publish).
+- Not compiled or tested by the author's tooling.

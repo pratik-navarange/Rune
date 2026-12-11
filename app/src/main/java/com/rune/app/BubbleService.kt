@@ -24,6 +24,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -209,9 +211,12 @@ private fun PillUi(right: Boolean, autoHide: Boolean, outsideTick: Int, onType: 
     Box(
         Modifier
             .graphicsLayer { translationX = dir * (1f - enter.value) * 64.dp.toPx(); alpha = enter.value.coerceIn(0f, 1f) }
+            // Expand the moment a finger touches the handle (not after a finished tap): a 7 dp handle is easy to miss or to
+            // wobble on, and a wobble used to count as a drag instead of a tap. The touch is not consumed, so dragging still works.
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); expanded = true; bump++ } }
             .pointerInput(Unit) { detectDragGestures(onDragStart = { bump++ }, onDragEnd = onDragEnd) { _, drag -> onDrag(drag.x, drag.y) } }
             .then(if (!expanded) Modifier.tap { expanded = true } else Modifier)   // tap area includes the padding below
-            .padding(start = if (right && !expanded) 24.dp else 0.dp, end = if (!right && !expanded) 24.dp else 0.dp)
+            .padding(start = if (right && !expanded) 28.dp else 0.dp, end = if (!right && !expanded) 28.dp else 0.dp)
     ) {
         Box(
             Modifier.size(w, h).clip(shape)

@@ -56,8 +56,18 @@ object Ai {
     /** Short reason of the last failed request, shown in the result window. */
     @Volatile var lastError: String = ""
 
-    /** Models picked automatically when the default name is rejected by the provider (kept until the app restarts). */
-    private val auto = HashMap<String, String>()
+    /** Models picked automatically when the default name is rejected by the provider (saved on the phone, so it is asked only once). */
+    private fun autoGet(p: Provider): String? = Prefs.sp.getString("autoModel_" + p.name, null)
+    private fun autoSet(p: Provider, m: String) { Prefs.sp.edit().putString("autoModel_" + p.name, m).apply() }
+
+    /** Small in-memory cache so the same sentence is explained instantly the second time. */
+    private val cache = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 40
+    }
+    private fun cget(k: String): String? = synchronized(cache) { cache[k] }
+    private fun cput(k: String, v: String) { synchronized(cache) { cache[k] = v } }
+
+    private fun JSONObject.str(k: String): String = optString(k).let { if (it == "null") "" else it }
 
     fun label(): String = if (!ready) "Not set" else Providers.current()?.name ?: "Unknown"
 
@@ -90,6 +100,17 @@ object Ai {
             // No token limit field on purpose: its name differs between providers and models. The prompt asks for short answers.
             else -> http(p.base + "/chat/completions", "POST", h, JSONObject().put("model", model)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt))).toString())
+        }
+    }
+
+    /** One automatic retry for temporary problems (timeout, 429, 5xx), so a short network hiccup does not show an error. */
+    private fun callRetry(p: Provider, key: String, model: String, prompt: String, maxTokens: Int): Pair<Int, String> {
+        return try {
+            val r = call(p, key, model, prompt, maxTokens)
+            if (r.first == 429 || r.first >= 500) { Thread.sleep(700); call(p, key, model, prompt, maxTokens) } else r
+        } catch (e: java.io.IOException) {
+            Thread.sleep(500)
+            call(p, key, model, prompt, maxTokens)
         }
     }
 
@@ -144,11 +165,11 @@ object Ai {
         if (p == null) { lastError = "Choose your AI provider in Settings > API Key."; return@withContext null }
         try {
             val override = Prefs.aiModel.trim()
-            var model = override.ifEmpty { auto[p.name] ?: p.model }
-            var r = call(p, key, model, prompt, maxTokens)
+            var model = override.ifEmpty { autoGet(p) ?: p.model }
+            var r = callRetry(p, key, model, prompt, maxTokens)
             if (r.first != 200 && override.isEmpty() && (r.first == 404 || r.first == 400) && r.second.contains("model", ignoreCase = true)) {
                 val alt = pickModel(p, key)
-                if (alt != null && alt != model) { auto[p.name] = alt; model = alt; r = call(p, key, model, prompt, maxTokens) }
+                if (alt != null && alt != model) { autoSet(p, alt); model = alt; r = callRetry(p, key, model, prompt, maxTokens) }
             }
             if (r.first != 200) { lastError = describe(p, r); return@withContext null }
             parse(p, r.second) ?: run { lastError = "${p.name} sent an empty reply."; null }
@@ -158,17 +179,44 @@ object Ai {
         }
     }
 
-    /** Explains a sentence in simple English (and Hinglish when that style is on). */
-    suspend fun explain(text: String): AiAnswer? {
-        val size = if (Prefs.len == 1) "3 to 4 sentences" else "1 to 2 sentences"
-        val hi = if (Prefs.style == 0) "the same explanation in simple Hinglish (Hindi written in Roman letters mixed with English)" else "an empty string"
-        val prompt = "Explain the text below for an English learner. Reply with ONLY a JSON object like {\"en\": \"...\", \"hi\": \"...\"}.\n" +
-            "\"en\": a simple English explanation in $size.\n\"hi\": $hi.\n\nText: ${text.take(600)}"
-        val out = ask(prompt, 450) ?: return null
+    private fun sizeText() = if (Prefs.len == 1) "3 to 4 sentences" else "1 to 2 sentences"
+    private fun ckey(kind: String, text: String) = kind + "|" + Prefs.len + "|" + text.take(600)
+
+    /** English explanation of a sentence. Asked on its own (short reply) so it shows up fast. */
+    suspend fun explainEn(text: String): String? {
+        cget(ckey("en", text))?.let { return it }
+        val out = ask("Explain the text below for an English learner in simple English, in ${sizeText()}. Reply with ONLY the explanation, no introduction.\n\nText: ${text.take(600)}",
+            if (Prefs.len == 1) 260 else 150) ?: return null
+        cput(ckey("en", text), out)
+        return out
+    }
+
+    /** Hinglish explanation of a sentence. Asked at the same time as the English one, so the two do not add up. */
+    suspend fun explainHi(text: String): String? {
+        cget(ckey("hi", text))?.let { return it }
+        val out = ask("Explain the text below in simple Hinglish (Hindi written in Roman letters mixed with English), in ${sizeText()}. Reply with ONLY the explanation, no introduction.\n\nText: ${text.take(600)}",
+            if (Prefs.len == 1) 300 else 180) ?: return null
+        cput(ckey("hi", text), out)
+        return out
+    }
+
+    /** A definition from the AI for a word that no dictionary has (rare words, compounds). Null when the AI says it is not a word or fails. */
+    suspend fun define(word: String): Entry? {
+        val w = word.trim().take(60)
+        val hi = if (Prefs.style == 0) "a Hinglish meaning under 12 words (Hindi written in Roman letters mixed with English)" else "an empty string"
+        val prompt = "Define the English word \"$w\" for a learner. If it is not a real English word, reply with ONLY {\"found\": false}.\n" +
+            "Otherwise reply with ONLY a JSON object with these keys: found (true), pos (noun, verb, adjective...), ipa (like /.../), " +
+            "en (a simple definition under 20 words), hi ($hi), ex (one short example sentence)."
+        val out = ask(prompt, 220) ?: return null
         val s = out.indexOf('{')
         val e = out.lastIndexOf('}')
-        val clean = if (s >= 0 && e > s) out.substring(s, e + 1) else out
-        return try { val j = JSONObject(clean); AiAnswer(j.optString("en"), j.optString("hi")) } catch (ex: Exception) { AiAnswer(out, "") }
+        if (s < 0 || e <= s) return null
+        return try {
+            val j = JSONObject(out.substring(s, e + 1))
+            val en = j.str("en")
+            if (!j.optBoolean("found", true) || en.isBlank()) null
+            else Entry(w.lowercase(), j.str("ipa"), listOf(Sense(j.str("pos"), en, j.str("hi"), j.str("ex"))))
+        } catch (ex: Exception) { null }
     }
 
     /** A short Hinglish meaning for a word that has an English definition. */

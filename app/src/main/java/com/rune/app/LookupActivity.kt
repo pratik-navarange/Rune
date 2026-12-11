@@ -13,7 +13,9 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AColor
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -56,44 +58,80 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Entry point for the selection menu item "Rune" (PROCESS_TEXT). It only hands the text to the one shared
- * ResultWindow (an overlay) and closes itself, so results never stack as separate activity windows.
+ * THE one result window of Rune (a dialog-style activity) for select > Rune, Auto Mode, the pill's Aa and Scan.
+ * Because it is a real activity, Android itself removes it when you take a screenshot, press Home, open Recents
+ * or switch apps (noHistory). singleInstance plus the `current` check make sure two result windows never exist together.
  */
 class LookupActivity : ComponentActivity() {
+    companion object { @Volatile var current: LookupActivity? = null }
+
+    private var sel by mutableStateOf<String?>(null)
+    private var src by mutableStateOf<String?>(null)
+    private var rid by mutableIntStateOf(0)
+    private var maxDp by mutableIntStateOf(100000)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val t = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.toString()
-        ResultWindow.show(this, t, intent.getStringExtra("src"))
-        finish()
-        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        val old = current
+        current = this
+        if (old != null && old !== this) old.finish()
+        setFinishOnTouchOutside(true)
+        handle(intent)
+        setContent {
+            CompositionLocalProvider(LocalDark provides isDark()) {
+                key(rid) {
+                    // Same glass as the scan result sheet.
+                    Box(Modifier.fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
+                        LookupScreen(sel, null, src, maxDp) { finish() }
+                    }
+                }
+            }
+        }
     }
-}
 
-/**
- * Compose normally shows Cut/Copy/Paste in an Android action mode, which does not exist in an overlay window.
- * This small replacement is drawn inside the result window instead (see LookupScreen).
- */
-private class RuneToolbar : TextToolbar {
-    var shown by mutableStateOf(false)
-    var copy by mutableStateOf<(() -> Unit)?>(null)
-    var paste by mutableStateOf<(() -> Unit)?>(null)
-    var cut by mutableStateOf<(() -> Unit)?>(null)
-    var all by mutableStateOf<(() -> Unit)?>(null)
-    override val status: TextToolbarStatus get() = if (shown) TextToolbarStatus.Shown else TextToolbarStatus.Hidden
-    override fun showMenu(rect: Rect, onCopyRequested: (() -> Unit)?, onPasteRequested: (() -> Unit)?, onCutRequested: (() -> Unit)?, onSelectAllRequested: (() -> Unit)?) {
-        copy = onCopyRequested; paste = onPasteRequested; cut = onCutRequested; all = onSelectAllRequested
-        shown = copy != null || paste != null || cut != null || all != null
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
     }
-    override fun hide() { shown = false }
-    fun items(): List<Pair<String, () -> Unit>> = listOfNotNull(
-        paste?.let { "Paste" to it }, copy?.let { "Copy" to it }, cut?.let { "Cut" to it }, all?.let { "Select all" to it }
-    )
+
+    override fun onDestroy() {
+        if (current === this) current = null
+        super.onDestroy()
+    }
+
+    private fun handle(i: Intent) {
+        val t = (i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
+            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        sel = t
+        src = i.getStringExtra("src")
+        rid++
+        setupWindow(t == null)
+    }
+
+    private fun setupWindow(typeMode: Boolean) {
+        val dm = resources.displayMetrics
+        val d = dm.density
+        window.setBackgroundDrawable(ColorDrawable(AColor.TRANSPARENT))
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setLayout((dm.widthPixels - 32 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        val lp = window.attributes
+        lp.y = (96 * d).toInt()
+        lp.softInputMode = (if (typeMode) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN) or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        window.attributes = lp
+        // The keyboard is hidden after a search, so the answer may use the rest of the screen.
+        maxDp = ((dm.heightPixels - lp.y) / d - 24 - (if (typeMode) 70 else 0)).toInt().coerceAtLeast(160)
+    }
 }
 
 @Composable
@@ -107,35 +145,15 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
         try { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0) } catch (e: Exception) { }
     }
     var shown by remember { mutableStateOf(initial) }
+    LaunchedEffect(Unit) { Speaker.warm(ctx) }
     var text by remember { mutableStateOf("") }
-    var clipUsed by remember { mutableStateOf(false) }
-    val tb = remember { RuneToolbar() }
-    // The clipboard can only be read while this window has focus, so try again whenever focus arrives and for a moment after opening.
-    var clipText by remember { mutableStateOf(clip) }
-    fun readClip() {
-        if (initial != null || clipText != null || !Prefs.paste) return
-        try {
-            val c = ctx.getSystemService(ClipboardManager::class.java).primaryClip
-            val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
-            if (!t.isNullOrEmpty() && t.length <= 200) clipText = t
-        } catch (e: Exception) { }
-    }
-    if (initial == null && Prefs.paste) {
-        DisposableEffect(view) {
-            val l = ViewTreeObserver.OnWindowFocusChangeListener { f -> if (f) readClip() }
-            view.viewTreeObserver.addOnWindowFocusChangeListener(l)
-            onDispose { try { view.viewTreeObserver.removeOnWindowFocusChangeListener(l) } catch (e: Exception) { } }
-        }
-        LaunchedEffect(Unit) {
-            repeat(12) { readClip(); if (clipText != null) return@LaunchedEffect; delay(250) }
-        }
-    }
     val offline = remember(shown) { shown?.let { Store.lookup(it) } }
     val sentence = shown?.trim()?.contains(' ') == true
     var online by remember(shown) { mutableStateOf<Entry?>(null) }
     var lookingUp by remember(shown) { mutableStateOf(false) }
     var lookupFailed by remember(shown) { mutableStateOf(false) }
-    val entry = offline ?: online
+    var netFailed by remember(shown) { mutableStateOf(false) }   // true only when a network problem (not "no such word") stopped the lookup
+    val entry = online ?: offline
     var saved by remember(shown, entry?.word) { mutableStateOf(shown?.let { Store.isSaved(entry?.word ?: it.lowercase().take(80)) } ?: false) }
     var aiAns by remember(shown) { mutableStateOf<AiAnswer?>(null) }
     var aiLoading by remember(shown) { mutableStateOf(false) }
@@ -146,25 +164,42 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
         val w = shown ?: return@LaunchedEffect
         val src = source ?: if (initial != null) "select" else "type"
         if (offline != null || sentence || !Prefs.onlineDict) {
-            withContext(Dispatchers.IO) { Store.addHistory(w, offline, src) }
+            // Pack words have no Hinglish line yet: ask the AI once, then remember it on the phone.
+            var shownEntry = offline
+            if (offline != null && !sentence && Prefs.style == 0 && Prefs.ai && Ai.ready && offline.senses[0].hi.isBlank()) {
+                val hi = Ai.hinglish(offline.word, offline.senses[0].en)
+                if (!hi.isNullOrBlank()) {
+                    val fin = Entry(offline.word, offline.ipa, listOf(offline.senses[0].copy(hi = hi)) + offline.senses.drop(1))
+                    online = fin
+                    shownEntry = fin
+                    withContext(Dispatchers.IO) { Store.cache(fin) }
+                }
+            }
+            withContext(Dispatchers.IO) { Store.addHistory(w, shownEntry, src) }
         } else {
             lookingUp = true
-            val r = OnlineDict.lookup(w)
+            val res = OnlineDict.lookup(w)
+            var r: Entry? = (res as? DictResult.Found)?.entry
+            val fromAi = r == null
+            // No dictionary entry (rare word, or the dictionaries could not be reached): let the AI define it when a key is set.
+            if (r == null && Prefs.ai && Ai.ready) r = Ai.define(w)
             lookingUp = false
             if (r == null) {
+                netFailed = res is DictResult.Failed
                 lookupFailed = true
                 withContext(Dispatchers.IO) { Store.addHistory(w, null, src) }
             } else {
                 online = r
-                var fin = r
-                if (Prefs.style == 0 && Prefs.ai && Ai.ready) {
+                var fin: Entry = r
+                if (Prefs.style == 0 && Prefs.ai && Ai.ready && r.senses[0].hi.isBlank()) {
                     val hi = Ai.hinglish(r.word, r.senses[0].en)
                     if (!hi.isNullOrBlank()) {
                         fin = Entry(r.word, r.ipa, listOf(r.senses[0].copy(hi = hi)) + r.senses.drop(1))
                         online = fin
                     }
                 }
-                withContext(Dispatchers.IO) { Store.cache(fin); Store.addHistory(w, fin, src) }
+                // Dictionary results are remembered for offline use. AI-made definitions are not, so a wrong guess never sticks.
+                withContext(Dispatchers.IO) { if (!fromAi) Store.cache(fin); Store.addHistory(w, fin, src) }
             }
         }
     }
@@ -172,9 +207,21 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
         val w = shown
         if (w != null && sentence && Prefs.ai && Ai.ready) {
             aiLoading = true
-            val r = Ai.explain(w)
-            aiLoading = false
-            if (r == null || r.en.isBlank()) aiFailed = true else aiAns = r
+            // English and Hinglish are asked at the same time. English appears first, Hinglish fills in when it arrives.
+            coroutineScope {
+                val hiJob = if (Prefs.style == 0) async { Ai.explainHi(w) } else null
+                val en = Ai.explainEn(w)
+                if (en.isNullOrBlank()) {
+                    hiJob?.cancel()
+                    aiLoading = false
+                    aiFailed = true
+                } else {
+                    aiAns = AiAnswer(en, "")
+                    aiLoading = false
+                    val hi = hiJob?.await()
+                    if (!hi.isNullOrBlank()) aiAns = AiAnswer(en, hi)
+                }
+            }
         }
     }
     var copied by remember { mutableStateOf(false) }
@@ -183,7 +230,6 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     val scroll = remember(shown) { ScrollState(0) }
     LaunchedEffect(Unit) { if (initial == null) { delay(150); focus.requestFocus() } }
 
-    CompositionLocalProvider(LocalTextToolbar provides tb) {
     Column(Modifier.fillMaxWidth()) {
         if (initial == null) {
             val t = Prefs.transparency / 100f
@@ -203,21 +249,19 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
-            if (tb.shown) {
-                Row(Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(fill)) {
-                    tb.items().forEach { (label, act) ->
-                        Box(Modifier.tap { act(); tb.hide() }.padding(horizontal = 12.dp, vertical = 6.dp)) { T(label, 13, FontWeight.SemiBold, Blue()) }
-                    }
-                }
-            }
-            val cl = clipText
-            if (cl != null && !clipUsed && text.isEmpty() && shown == null) {
+            // ONE paste button. It reads the clipboard at the moment you tap it, so it works every time.
+            if (Prefs.paste && text.isEmpty()) {
                 Box(
                     Modifier.padding(start = 10.dp, bottom = 8.dp).clip(RoundedCornerShape(14.dp))
                         .background(fill)
-                        .tap { text = cl; shown = cl; clipUsed = true; dismissKeyboard() }
+                        .tap {
+                            val c = try { ctx.getSystemService(ClipboardManager::class.java).primaryClip } catch (e: Exception) { null }
+                            val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
+                            if (t.isNullOrEmpty()) Toast.makeText(ctx, "Clipboard is empty.", Toast.LENGTH_SHORT).show()
+                            else { text = t.take(600); shown = text.trim(); dismissKeyboard() }
+                        }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { T("Paste \u201C${if (cl.length > 32) cl.take(32) + "\u2026" else cl}\u201D", 13, FontWeight.SemiBold, Blue()) }
+                ) { T("Paste", 13, FontWeight.SemiBold, Blue()) }
             }
         }
         shown?.let { w ->
@@ -228,7 +272,9 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                 sentence && aiFailed -> Ai.lastError.ifBlank { "Could not reach the AI service. Check your internet connection and API key." }
                 sentence -> ""
                 !Prefs.onlineDict -> "No offline definition found."
-                lookupFailed -> "No definition found. Check your internet connection."
+                lookupFailed && netFailed -> "Could not reach the dictionary. Check your internet connection and try again."
+                lookupFailed -> "No definition found for \u201C" + w.trim() + "\u201D." +
+                    (if (!Ai.ready) " Add an API key in Settings to look up rare words with AI." else if (Ai.lastError.isNotBlank()) " " + Ai.lastError else "")
                 else -> ""
             }
             val a = aiAns
@@ -253,6 +299,5 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             )
           }
         }
-    }
     }
 }

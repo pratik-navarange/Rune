@@ -21,27 +21,47 @@ object Bubble {
     fun stop(c: Context) { c.stopService(Intent(c, BubbleService::class.java)) }
 }
 
-/** Pronunciation: Android text-to-speech with the accent chosen in Settings (US or UK). */
+/** Pronunciation: Android text-to-speech with the accent chosen in Settings (US or UK). The engine is started early (warm) so a tap speaks at once. */
 object Speaker {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    private var lang = -1          // accent already set on the engine (0 US, 1 UK)
+    private var app: Context? = null
+
+    /** Starts the speech engine in the background. Called when the app process starts and when a result window opens. */
+    fun warm(c: Context) {
+        if (tts != null) return
+        val ctx = c.applicationContext
+        app = ctx
+        tts = TextToSpeech(ctx) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            if (ready) { applyLang(); pending?.let { speak(it) }; pending = null }
+            else { tts = null }    // engine failed to start: the next tap creates a new one
+        }
+    }
 
     fun say(c: Context, word: String) {
-        if (tts == null) {
-            pending = word
-            tts = TextToSpeech(c.applicationContext) { status ->
-                ready = status == TextToSpeech.SUCCESS
-                if (ready) { pending?.let { speak(it) }; pending = null }
-            }
-            return
-        }
+        if (tts == null) { pending = word; warm(c); return }
         if (ready) speak(word) else pending = word
     }
 
+    private fun applyLang() {
+        val a = Prefs.accent
+        if (a == lang) return
+        tts?.language = if (a == 1) Locale.UK else Locale.US
+        lang = a
+    }
+
     private fun speak(word: String) {
-        tts?.language = if (Prefs.accent == 1) Locale.UK else Locale.US
-        tts?.speak(word, TextToSpeech.QUEUE_FLUSH, null, "rune")
+        applyLang()
+        val r = tts?.speak(word, TextToSpeech.QUEUE_FLUSH, null, "rune")
+        if (r == TextToSpeech.ERROR) {
+            // The engine died in the background: restart it and say the word as soon as it is back.
+            try { tts?.shutdown() } catch (e: Exception) { }
+            tts = null; ready = false; lang = -1; pending = word
+            app?.let { warm(it) }
+        }
     }
 }
 

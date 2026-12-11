@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.Handler
+import android.os.Looper
 import kotlin.reflect.KProperty
 
 class RuneApplication : Application() {
@@ -15,6 +17,7 @@ class RuneApplication : Application() {
         Store.init(this)
         Theme.appear = Prefs.appear
         Pack.refresh()
+        Handler(Looper.getMainLooper()).post { Speaker.warm(this) }
     }
 }
 
@@ -53,6 +56,7 @@ object Prefs {
     var haptic by BoolPref("haptic", true)
     var boot by BoolPref("boot", false)       // Start at Boot
     var paste by BoolPref("paste", true)      // Paste Suggestion
+    var autoDirect by BoolPref("autoDirect", false)   // Auto Mode: open the result without showing the Explain button
     var saveHistory by BoolPref("saveHistory", true)
     var historyCap by IntPref("historyCap", 500)
     var transparency by IntPref("transparency", 20)   // 0 solid frosted ... 100 very transparent (result windows)
