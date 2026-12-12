@@ -126,17 +126,20 @@ class LookupActivity : ComponentActivity() {
      */
     private fun applyTaskLook() {
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val bg = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        val black = 0xFF000000.toInt()
+        // The blank card flashes for a moment while Android swaps our task for the real app card. A page behind is usually light, so a
+        // white placeholder disappears into it (even in dark mode); "Phone theme" or "Black" is for dark pages.
+        val bg = when (Prefs.recentsLook) { 1 -> if (dark) black else white; 2 -> black; else -> white }
         // Purely cosmetic: never let it take the app down.
-        try { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false) } catch (e: Throwable) { }
+        try { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false) } catch (e: Throwable) { CrashNote.save(this, "recents screenshot", e) }
         try {
             setTaskDescription(
                 if (Build.VERSION.SDK_INT >= 28)
-                    ActivityManager.TaskDescription.Builder().setLabel(" ").setIcon(R.drawable.ic_blank)
-                        .setBackgroundColor(bg).setPrimaryColor(bg).build()
+                    ActivityManager.TaskDescription.Builder().setLabel(" ").setBackgroundColor(bg).setPrimaryColor(bg).build()
                 else @Suppress("DEPRECATION") ActivityManager.TaskDescription(" ", null, bg)
             )
-        } catch (e: Throwable) { }
+        } catch (e: Throwable) { CrashNote.save(this, "task description", e) }
     }
 
     private var hidden = false

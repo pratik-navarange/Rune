@@ -230,3 +230,12 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   are now wrapped so they can never crash the app, and the task is removed in onStop again (as in 1.7.7b, which ran fine).
   The earlier removal in onPause was dropped.
 - Crash recorder: the last uncaught exception is stored and shown in Settings > About > Last Crash (Copy). Paste that text to find the exact cause.
+
+## 1.7.10-recentscolor
+- Dark-mode recording (1 to 2 s): the Recents carousel first shows the floating card's own task with the Chrome picture, then that
+  card turns blank for about 0.15 s, then the real app card appears. A black blank card on a light page looks like a jolt;
+  in light mode the white blank card disappears into the page.
+- New Settings > RECENTS FLASH: colour of that blank card: White (default, blends with the usual light page even in dark mode),
+  Phone theme (white in light mode, black in dark mode), Black (for dark pages).
+- Task description no longer uses the icon resource (suspected cause of the earlier crash). Handled errors of this cosmetic step are
+  stored and shown in Settings > About > Last Error.

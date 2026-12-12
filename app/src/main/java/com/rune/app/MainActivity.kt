@@ -318,6 +318,9 @@ private fun SettingsScreen(tick: Int) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
         section("RESULT TRANSPARENCY") { TransparencyRow() }
+        section("RECENTS FLASH") {
+            SegRow("Card colour while switching apps", true, listOf("White", "Phone theme", "Black"), { Prefs.recentsLook }, { Prefs.recentsLook = it })
+        }
         section("BUBBLE & MOTION") {
             SwitchRow("Snap to Edge", "Keeps the bubble attached to the screen edge", true, { Prefs.snap }, { Prefs.snap = it })
             SwitchRow("Auto-Hide", "Collapses to a slim handle when idle", false, { Prefs.autoHide }, { Prefs.autoHide = it })
@@ -382,7 +385,7 @@ private fun SettingsScreen(tick: Int) {
         }
         section("ABOUT") {
             SRow("Version", null, true) { Val(version) }
-            if (crash != null) SRow("Last Crash", "Tap Copy, then paste the text to the developer") {
+            if (crash != null) SRow("Last Error", "Tap Copy, then paste the text to the developer") {
                 Action("Copy", Blue()) {
                     ctx.getSystemService(android.content.ClipboardManager::class.java)
                         .setPrimaryClip(android.content.ClipData.newPlainText("Rune crash", crash ?: ""))

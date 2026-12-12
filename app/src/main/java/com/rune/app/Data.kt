@@ -10,6 +10,16 @@ import android.os.Handler
 import android.os.Looper
 import kotlin.reflect.KProperty
 
+/** Handled (non-fatal) problems are stored like crashes, so Settings > About > Last Error can show them. */
+object CrashNote {
+    fun save(ctx: android.content.Context, what: String, e: Throwable) {
+        try {
+            ctx.getSharedPreferences("rune_crash", android.content.Context.MODE_PRIVATE).edit()
+                .putString("last", "Handled: " + what + " at " + java.util.Date() + "\n" + android.util.Log.getStackTraceString(e).take(2500)).apply()
+        } catch (x: Throwable) { }
+    }
+}
+
 class RuneApplication : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +75,7 @@ object Prefs {
     var haptic by BoolPref("haptic", true)
     var boot by BoolPref("boot", false)       // Start at Boot
     var paste by BoolPref("paste", true)      // Paste Suggestion
+    var recentsLook by IntPref("recentsLook", 0)   // colour of the floating card's placeholder in Recents: 0 White, 1 Phone theme, 2 Black
     var autoDirect by BoolPref("autoDirect", false)   // Auto Mode: open the result without showing the Explain button
     var saveHistory by BoolPref("saveHistory", true)
     var historyCap by IntPref("historyCap", 500)
