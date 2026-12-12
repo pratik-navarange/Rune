@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.TextToolbarStatus
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.app.ActivityManager
 import android.content.res.Configuration
 import android.graphics.Color as AColor
 import android.graphics.drawable.ColorDrawable
@@ -19,13 +18,7 @@ import android.graphics.drawable.GradientDrawable
 import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
-import android.graphics.PixelFormat
-import android.provider.Settings
-import android.view.MotionEvent
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -78,7 +71,11 @@ import kotlinx.coroutines.withContext
  * or switch apps (noHistory). singleInstance plus the `current` check make sure two result windows never exist together.
  */
 class LookupActivity : ComponentActivity() {
-    companion object { @Volatile var current: LookupActivity? = null }
+    companion object {
+        @Volatile var current: LookupActivity? = null
+        /** Remove the card's task in onPause (right after the Recents animation ends) instead of onStop (about 0.2 s later). Set to false to go back to 1.7.8 behaviour. */
+        const val EARLY_REMOVE = true
+    }
 
     private var sel by mutableStateOf<String?>(null)
     private var src by mutableStateOf<String?>(null)
@@ -91,7 +88,9 @@ class LookupActivity : ComponentActivity() {
         current = this
         if (old != null && old !== this) old.finish()
         setFinishOnTouchOutside(true)
-        applyTaskLook()
+        // Recents shows this floating task for a moment: give it an empty name AND an empty (transparent) icon so its header is blank.
+        @Suppress("DEPRECATION")
+        setTaskDescription(android.app.ActivityManager.TaskDescription(" ", android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)))
         handle(intent)
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
@@ -108,7 +107,6 @@ class LookupActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        applyTaskLook()
         hidden = false
         window.decorView.animate().cancel()
         window.decorView.alpha = 1f
@@ -118,22 +116,6 @@ class LookupActivity : ComponentActivity() {
     override fun onDestroy() {
         if (current === this) current = null
         super.onDestroy()
-    }
-
-    /**
-     * This task is only a floating card. If Android still lists it for a moment in Recents, it should look like part of the system:
-     * no "Rune" name or icon, no screenshot, and a plain placeholder in the phone's own theme (white in light mode, black in dark mode).
-     */
-    private fun applyTaskLook() {
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val bg = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        setTaskDescription(
-            if (Build.VERSION.SDK_INT >= 28)
-                ActivityManager.TaskDescription.Builder().setLabel(" ").setIcon(R.drawable.ic_blank)
-                    .setBackgroundColor(bg).setPrimaryColor(bg).build()
-            else @Suppress("DEPRECATION") ActivityManager.TaskDescription(" ", null, bg)
-        )
     }
 
     private var hidden = false
@@ -170,21 +152,21 @@ class LookupActivity : ComponentActivity() {
         if (hasFocus) { hadFocus = true; showAgain() } else if (hadFocus) hideSoft()
     }
 
-    // onPause only arrives once Android has really committed to leaving (Recents opened, Home, another app), never in the middle of a
-    // swipe that can still be cancelled. Removing the task now (not later in onStop) shortens the time our blank task card can show
-    // up in Recents; removing it earlier than this makes the Recents swipe bounce back.
     override fun onPause() {
         super.onPause()
-        hideSoft()
-        if (!isChangingConfigurations && !isFinishing) {
-            finishAndRemoveTask()
-            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+        if (!isChangingConfigurations) {
+            hideSoft()
+            // Pause comes AFTER the Recents animation has finished (focus loss comes at the start of the swipe), so removing the task now cannot
+            // make the swipe bounce, and the black "Rune" placeholder card leaves Recents about as soon as Recents appears.
+            if (EARLY_REMOVE && !isFinishing) {
+                finishAndRemoveTask()
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        applyTaskLook()   // the phone theme may have changed while we were away
         showAgain()
     }
 

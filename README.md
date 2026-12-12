@@ -203,24 +203,17 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Known limit: while the swipe is running Android still treats the card's task as the top task, so the task header can show "Rune"
   for a moment. That is an Android behaviour of a separate floating task; only a window that is not an activity would avoid it.
 
-## 1.7.7-edgeguard
-- Checked against screen recordings: select > Rune on 1.7.6 already swipes to Recents cleanly (no bounce, header "Chrome"), but the card
-  still rides on the shrinking Chrome for about 150 ms before fading, because the activity callbacks only arrive after the shrink began.
-- New edge guard: while the card is visible and the keyboard is down, a 28 dp invisible overlay strip at the bottom edge sees the first
-  touch of the Recents/Home swipe and fades the card out before the shrink starts. If the touch ends without leaving the app, the card
-  fades back after 0.6 s. Needs "Display over apps" (the pill already requires it); without it nothing changes.
-- Taps in the bottom 28 dp of the screen are swallowed while a card is open (the strip is touchable on purpose).
+## 1.7.8-label
+- 1.7.7 (focusable overlay card) was a wrong turn and is dropped: a focusable overlay sits above the launcher, so Android keeps giving it
+  window focus in Recents and the card stayed visible there. The result card is the 1.7.6 activity again.
+- The card's task now has an empty name (setTaskDescription), so Recents should not draw a "Rune" header while you swipe.
+- Nothing else changed. Still open: the card's task is animated together with Chrome during the swipe (Android behaviour for a floating
+  activity). Needs a screen recording with the card open to look at the exact frames.
 
-- 1.7.7b: build fix, added the missing `android.view.View` import in LookupActivity.kt.
-
-## 1.7.8-taskcard
-- Frame-by-frame look at the Aa recording (6-8 s): Android shows the floating result card's own task ("Rune" icon, then a black card)
-  as the first Recents card, with a stale Chrome picture, until that task is removed. Select > Rune does not show this.
-  - The result task now has a blank name, a transparent icon and a white placeholder; no screenshot is taken of it
-    (setTaskDescription, setRecentsScreenshotEnabled(false), res/drawable/ic_blank.xml).
-  - The task is removed in onPause (when Android has committed to leave) instead of onStop, so the blank card lives a few frames shorter.
-- Edge guard removed: in the recording the bottom-edge strip never saw the swipe on this phone, and it only swallowed taps.
-
-## 1.7.9-blend
-- The result task's Recents placeholder follows the phone theme: white in light mode, black in dark mode (was always white).
-  Name and icon stay blank, no screenshot. Re-applied on every open and resume so a theme change is picked up.
+## 1.7.9-blank
+- From the two screen recordings of 1.7.8 (Aa and Scan): no bounce, and the card fades away as soon as the swipe starts. What was left: the card's
+  task showed up in Recents as a black card with a blue Rune icon for 190 to 270 ms and was then removed (Chrome's card shifted into place).
+- The task now has a transparent icon as well as an empty name, so its header is blank.
+- The task is removed in onPause (when the Recents animation is over) instead of onStop, so the black card should disappear almost at once.
+  `LookupActivity.EARLY_REMOVE = false` restores the 1.7.8 timing if the swipe ever bounces again.
+- Not compiled or tested by the author's tooling.
