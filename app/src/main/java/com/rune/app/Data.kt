@@ -13,6 +13,15 @@ import kotlin.reflect.KProperty
 class RuneApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Remember the last crash so Settings > About can show it (there is no adb on the phone).
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                getSharedPreferences("rune_crash", MODE_PRIVATE).edit()
+                    .putString("last", java.util.Date().toString() + " in " + t.name + "\n" + android.util.Log.getStackTraceString(e).take(3500)).commit()
+            } catch (x: Throwable) { }
+            previous?.uncaughtException(t, e)
+        }
         Prefs.init(this)
         Store.init(this)
         Theme.appear = Prefs.appear

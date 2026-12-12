@@ -312,6 +312,7 @@ private fun SettingsScreen(tick: Int) {
     var autoOn by remember(tick) { mutableStateOf(Prefs.autoMode && AutoMode.enabled(ctx)) }
     var hasKey by remember { mutableStateOf(Prefs.aiKey.isNotBlank()) }
     var providerLabel by remember { mutableStateOf(Ai.label()) }
+    var crash by remember { mutableStateOf(ctx.getSharedPreferences("rune_crash", 0).getString("last", null)) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Title("Settings") }
@@ -379,7 +380,18 @@ private fun SettingsScreen(tick: Int) {
             }
             SwitchRow("Open Without Asking", "Auto Mode opens the result right away instead of lighting up Aa", false, { Prefs.autoDirect }, { Prefs.autoDirect = it })
         }
-        section("ABOUT") { SRow("Version", null, true) { Val(version) } }
+        section("ABOUT") {
+            SRow("Version", null, true) { Val(version) }
+            if (crash != null) SRow("Last Crash", "Tap Copy, then paste the text to the developer") {
+                Action("Copy", Blue()) {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Rune crash", crash ?: ""))
+                    ctx.getSharedPreferences("rune_crash", 0).edit().remove("last").apply()
+                    crash = null
+                    ctx.toast("Crash text copied")
+                }
+            }
+        }
         item { Spacer(Modifier.height(16.dp)) }
     }
     if (showAuto) AutoDialog(onDismiss = { showAuto = false; Prefs.autoMode = false }) {
