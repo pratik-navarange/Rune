@@ -318,6 +318,9 @@ private fun SettingsScreen(tick: Int) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
         section("RESULT TRANSPARENCY") { TransparencyRow() }
+        section("WINDOW FOR AA & SCAN") {
+            SegRow("Window type", true, listOf("Card", "Overlay"), { Prefs.cardMode }, { Prefs.cardMode = it })
+        }
         section("RECENTS FLASH") {
             SegRow("Card colour while switching apps", true, listOf("White", "Phone theme", "Black"), { Prefs.recentsLook }, { Prefs.recentsLook = it })
             SwitchRow("Remove card earlier (experimental)", "Tries to skip the blank card. If the Recents swipe bounces back, turn this off", false, { Prefs.earlyRemove }, { Prefs.earlyRemove = it })

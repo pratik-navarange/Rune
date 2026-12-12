@@ -75,6 +75,7 @@ object Prefs {
     var haptic by BoolPref("haptic", true)
     var boot by BoolPref("boot", false)       // Start at Boot
     var paste by BoolPref("paste", true)      // Paste Suggestion
+    var cardMode by IntPref("cardMode", 0)   // window for Aa and scan: 0 Card (own task), 1 Overlay
     var earlyRemove by BoolPref("earlyRemove", false)   // experimental: remove the floating card task as soon as Recents opens (onPause)
     var recentsLook by IntPref("recentsLook", 0)   // colour of the floating card's placeholder in Recents: 0 White, 1 Phone theme, 2 Black
     var autoDirect by BoolPref("autoDirect", false)   // Auto Mode: open the result without showing the Explain button

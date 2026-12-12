@@ -46,6 +46,24 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".LookupWhiteActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.rune.app.lookup.white"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:label="Rune"
+            android:theme="@style/Theme.Rune.Dialog.White" />
+        <activity
+            android:name=".LookupBlackActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.rune.app.lookup.black"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:label="Rune"
+            android:theme="@style/Theme.Rune.Dialog.Black" />
 
         <!-- Phase 2: text scan (screen capture + on-device OCR) -->
         <activity android:name=".ScanPermissionActivity" android:exported="false" android:excludeFromRecents="true"

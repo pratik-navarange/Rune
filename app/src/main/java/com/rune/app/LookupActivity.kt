@@ -77,7 +77,7 @@ import kotlinx.coroutines.withContext
  * Because it is a real activity, Android itself removes it when you take a screenshot, press Home, open Recents
  * or switch apps (noHistory). singleInstance plus the `current` check make sure two result windows never exist together.
  */
-class LookupActivity : ComponentActivity() {
+open class LookupActivity : ComponentActivity() {
     companion object { @Volatile var current: LookupActivity? = null }
 
     private var sel by mutableStateOf<String?>(null)
@@ -231,6 +231,10 @@ class LookupActivity : ComponentActivity() {
         maxDp = ((dm.heightPixels - lp.y) / d - 24 - (if (typeMode) 70 else 0)).toInt().coerceAtLeast(160)
     }
 }
+
+/** Same card with a white / black theme, so the placeholder Android shows for it in Recents has the colour chosen in Settings. */
+class LookupWhiteActivity : LookupActivity()
+class LookupBlackActivity : LookupActivity()
 
 @Composable
 fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {

@@ -246,3 +246,12 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - New experimental switch (Settings > RECENTS FLASH > Remove card earlier): removes the floating card task in onPause (when Recents has
   opened) instead of onStop (about 0.4 s later). Off by default. Wrapped in try/catch; errors are stored in Settings > About > Last Error.
   If the Recents swipe bounces back with it on, turn it off.
+
+## 1.8.0-overlay
+- Settings > WINDOW FOR AA & SCAN: Card (default, as before) or Overlay. Overlay (ResultOverlay.kt) is a plain overlay view for Aa and
+  scan results: no task, so nothing in Recents (no blank card, no "Rune" header, no stale picture). Select > Rune and Auto Mode always
+  use the card. Trade-off: the overlay does not shrink with the app in the Recents swipe and Android does not remove it; it closes on a
+  tap outside, Back, when a scan starts, and when the screen turns off.
+- Recents flash colour: the card now has White and Black variants (LookupWhiteActivity / LookupBlackActivity with their own theme
+  colorBackgroundFloating), chosen from Settings > RECENTS FLASH, in addition to the task description colour. Before, only the task
+  description set the colour and this launcher did not follow it when Black was chosen.
