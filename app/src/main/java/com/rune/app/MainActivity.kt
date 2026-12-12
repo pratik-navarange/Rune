@@ -320,6 +320,7 @@ private fun SettingsScreen(tick: Int) {
         section("RESULT TRANSPARENCY") { TransparencyRow() }
         section("RECENTS FLASH") {
             SegRow("Card colour while switching apps", true, listOf("White", "Phone theme", "Black"), { Prefs.recentsLook }, { Prefs.recentsLook = it })
+            SwitchRow("Remove card earlier (experimental)", "Tries to skip the blank card. If the Recents swipe bounces back, turn this off", false, { Prefs.earlyRemove }, { Prefs.earlyRemove = it })
         }
         section("BUBBLE & MOTION") {
             SwitchRow("Snap to Edge", "Keeps the bubble attached to the screen edge", true, { Prefs.snap }, { Prefs.snap = it })

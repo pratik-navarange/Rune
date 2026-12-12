@@ -181,7 +181,15 @@ class LookupActivity : ComponentActivity() {
     // up in Recents; removing it earlier than this makes the Recents swipe bounce back.
     override fun onPause() {
         super.onPause()
-        hideSoft()   // the task itself is removed in onStop (an earlier removal in onPause is not worth the risk)
+        hideSoft()
+        // Experimental (Settings > Recents Flash): removing the task here, instead of in onStop about 0.4 s later, may let Recents show the
+        // real app card at once instead of a blank card in between. Cannot crash the app: any error is caught and stored.
+        if (Prefs.earlyRemove && !isChangingConfigurations && !isFinishing) {
+            try {
+                finishAndRemoveTask()
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            } catch (e: Throwable) { CrashNote.save(this, "early remove", e) }
+        }
     }
 
     override fun onResume() {

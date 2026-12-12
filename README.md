@@ -239,3 +239,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   Phone theme (white in light mode, black in dark mode), Black (for dark pages).
 - Task description no longer uses the icon resource (suspected cause of the earlier crash). Handled errors of this cosmetic step are
   stored and shown in Settings > About > Last Error.
+
+## 1.7.11-earlyremove
+- A black blank card can never blend with a light page: the jolt is the page picture switching off, not the colour. White is the
+  colour that hides it; Black is only right for dark pages.
+- New experimental switch (Settings > RECENTS FLASH > Remove card earlier): removes the floating card task in onPause (when Recents has
+  opened) instead of onStop (about 0.4 s later). Off by default. Wrapped in try/catch; errors are stored in Settings > About > Last Error.
+  If the Recents swipe bounces back with it on, turn it off.
