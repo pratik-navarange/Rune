@@ -64,6 +64,21 @@
             android:noHistory="true"
             android:label="Rune"
             android:theme="@style/Theme.Rune.Dialog.Black" />
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:resizeableActivity="true"
+            android:documentLaunchMode="always"
+            android:label="Rune"
+            android:theme="@style/Theme.Rune.Bubble" />
+        <activity
+            android:name=".BubbleLauncherActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Rune.Translucent" />
 
         <!-- Phase 2: text scan (screen capture + on-device OCR) -->
         <activity android:name=".ScanPermissionActivity" android:exported="false" android:excludeFromRecents="true"

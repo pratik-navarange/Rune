@@ -10,6 +10,21 @@ import android.widget.Toast
 object ResultWindow {
     /** text == null opens the type-a-word box; otherwise the word or sentence is looked up right away. */
     fun show(ctx: Context, text: String?, source: String?) {
+        // Bubble: posted from a tiny invisible activity so the app counts as foreground (lets Android auto-expand the bubble).
+        if (Prefs.cardMode == 2 && BubbleHelper.canBubble(ctx)) {
+            LookupActivity.current?.finish()
+            ResultOverlay.hide()
+            val b = Intent(ctx, BubbleLauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                .putExtra("text", text).putExtra("src", source)
+            try { ctx.startActivity(b); return } catch (e: Exception) { CrashNote.save(ctx, "bubble launcher", e) }
+        } else if (Prefs.cardMode == 2) {
+            Toast.makeText(ctx.applicationContext, "Bubbles are off for Rune. Turn them on in Rune Settings > Bubble settings.", Toast.LENGTH_LONG).show()
+        }
+        showCard(ctx, text, source)
+    }
+
+    /** The card (or the overlay, if chosen). Also the fallback when a bubble is not possible. */
+    fun showCard(ctx: Context, text: String?, source: String?) {
         // Overlay only for Aa (text == null) and scan; select > Rune and Auto Mode always use the card.
         if (Prefs.cardMode == 1 && (text == null || source == "scan") && Settings.canDrawOverlays(ctx)) {
             LookupActivity.current?.finish()
@@ -36,5 +51,6 @@ object ResultWindow {
     fun hide() {
         LookupActivity.current?.finish()
         ResultOverlay.hide()
+        BubbleHelper.dismissAny()
     }
 }

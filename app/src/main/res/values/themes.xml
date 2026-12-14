@@ -27,4 +27,9 @@
         <item name="android:colorBackgroundFloating">#FF000000</item>
         <item name="android:colorBackground">#FF000000</item>
     </style>
+    <!-- Expanded bubble: plain theme, Rune paints everything itself (no Android / Material You colours). -->
+    <style name="Theme.Rune.Bubble" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
 </resources>

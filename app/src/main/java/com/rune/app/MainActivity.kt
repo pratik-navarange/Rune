@@ -318,8 +318,10 @@ private fun SettingsScreen(tick: Int) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
         section("RESULT TRANSPARENCY") { TransparencyRow() }
-        section("WINDOW FOR AA & SCAN") {
-            SegRow("Window type", true, listOf("Card", "Overlay"), { Prefs.cardMode }, { Prefs.cardMode = it })
+        section("RESULT WINDOW") {
+            SegRow("Window type", true, listOf("Card", "Overlay", "Bubble"), { Prefs.cardMode }, { Prefs.cardMode = it })
+            SegRow("Bubble size", false, listOf("Small", "Medium", "Large"), { Prefs.bubbleSize }, { Prefs.bubbleSize = it })
+            SRow("Bubble settings", "Bubbles must be allowed for Rune (needed once)") { Action("Open", Blue()) { BubbleHelper.openSettings(ctx) } }
         }
         section("RECENTS FLASH") {
             SegRow("Card colour while switching apps", true, listOf("White", "Phone theme", "Black"), { Prefs.recentsLook }, { Prefs.recentsLook = it })

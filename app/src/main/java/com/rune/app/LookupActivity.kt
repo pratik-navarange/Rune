@@ -87,6 +87,16 @@ open class LookupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Bubble mode: this entry (selection menu "Rune") is a visible activity, so post the bubble from here and close.
+        if (Prefs.cardMode == 2 && BubbleHelper.canBubble(this)) {
+            val t = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
+                ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            if (Build.VERSION.SDK_INT >= 30 && BubbleHelper.post(this, t, intent.getStringExtra("src"))) {
+                finish()
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                return
+            }
+        }
         val old = current
         current = this
         if (old != null && old !== this) old.finish()

@@ -255,3 +255,13 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Recents flash colour: the card now has White and Black variants (LookupWhiteActivity / LookupBlackActivity with their own theme
   colorBackgroundFloating), chosen from Settings > RECENTS FLASH, in addition to the task description colour. Before, only the task
   description set the colour and this launcher did not follow it when Black was chosen.
+
+## 1.9.0-bubble
+- Settings > RESULT WINDOW: Card / Overlay / Bubble. Bubble (Bubble.kt) shows the result as an Android Bubble (Android 11+), used for select > Rune,
+  Auto Mode, Aa and scan. Android itself collapses/removes it on Home, Recents and screenshots; there is no Recents task for it.
+  - Needs Bubbles allowed for Rune: Settings > Bubble settings > Open (Android: Notifications > Bubbles). If not allowed or Android < 11, the card is used.
+  - Bubble icon: iOS-style blue gradient with a soft gloss and "Aa" (adaptive icon, Android masks it into the circle). Its size and the bubble's
+    own motion are controlled by Android and cannot be changed by the app. The expanded height can: Settings > Bubble size (280 / 380 / 500 dp).
+  - Expanded view is painted by Rune only (own colours, opaque base), with a Siri-like colour sweep around the edge once when it opens.
+  - Posted from an invisible foreground activity (BubbleLauncherActivity) so Android can auto-expand it; otherwise one extra tap on the bubble.
+  - Each new result replaces the previous bubble.
