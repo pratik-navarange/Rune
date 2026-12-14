@@ -51,7 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -247,6 +246,7 @@ private fun SiriGlow() {
         paint.shader = shader
         paint.alpha = (a.value * 235).toInt().coerceIn(0, 255)
         val r = 16.dp.toPx()
-        drawIntoCanvas { it.nativeCanvas.drawRoundRect(RectF(sw / 2, sw / 2, size.width - sw / 2, size.height - sw / 2), r, r, paint) }
+        val nativeCanvas = drawContext.canvas.nativeCanvas as AndroidCanvas
+        nativeCanvas.drawRoundRect(RectF(sw / 2, sw / 2, size.width - sw / 2, size.height - sw / 2), r, r, paint)
     }
 }
