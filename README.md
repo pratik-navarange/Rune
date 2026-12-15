@@ -265,3 +265,5 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   - Expanded view is painted by Rune only (own colours, opaque base), with a Siri-like colour sweep around the edge once when it opens.
   - Posted from an invisible foreground activity (BubbleLauncherActivity) so Android can auto-expand it; otherwise one extra tap on the bubble.
   - Each new result replaces the previous bubble.
+
+- 1.9.0b: build fix, added the missing `androidx.compose.ui.graphics.nativeCanvas` import in Bubble.kt (Unresolved reference at line 250).
