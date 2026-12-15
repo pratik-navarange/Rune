@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -46,24 +45,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".LookupWhiteActivity"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.rune.app.lookup.white"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:label="Rune"
-            android:theme="@style/Theme.Rune.Dialog.White" />
-        <activity
-            android:name=".LookupBlackActivity"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.rune.app.lookup.black"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:label="Rune"
-            android:theme="@style/Theme.Rune.Dialog.Black" />
+
+
         <activity
             android:name=".BubbleActivity"
             android:exported="false"

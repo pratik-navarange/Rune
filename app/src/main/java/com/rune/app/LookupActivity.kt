@@ -73,11 +73,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * THE one result window of Rune (a dialog-style activity) for select > Rune, Auto Mode, the pill's Aa and Scan.
- * Because it is a real activity, Android itself removes it when you take a screenshot, press Home, open Recents
- * or switch apps (noHistory). singleInstance plus the `current` check make sure two result windows never exist together.
+ * Result card (a dialog-style activity). Rune shows results as an Android bubble; this card is only the fallback for when a bubble is
+ * not possible (Android older than 11, or bubbles switched off for Rune) and the entry point of the selection menu item "Rune",
+ * which hands the text to a bubble when it can. singleInstance plus the `current` check keep it to one card at a time.
  */
-open class LookupActivity : ComponentActivity() {
+class LookupActivity : ComponentActivity() {
     companion object { @Volatile var current: LookupActivity? = null }
 
     private var sel by mutableStateOf<String?>(null)
@@ -87,11 +87,11 @@ open class LookupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Bubble mode: this entry (selection menu "Rune") is a visible activity, so post the bubble from here and close.
-        if (Prefs.cardMode == 2 && BubbleHelper.canBubble(this)) {
+        // Selection menu "Rune": this is a visible activity, so post the bubble from here and close.
+        if (Build.VERSION.SDK_INT >= 30 && BubbleHelper.canBubble(this)) {
             val t = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
                 ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            if (Build.VERSION.SDK_INT >= 30 && BubbleHelper.post(this, t, intent.getStringExtra("src"))) {
+            if (BubbleHelper.post(this, t, intent.getStringExtra("src"))) {
                 finish()
                 @Suppress("DEPRECATION") overridePendingTransition(0, 0)
                 return
@@ -101,12 +101,10 @@ open class LookupActivity : ComponentActivity() {
         current = this
         if (old != null && old !== this) old.finish()
         setFinishOnTouchOutside(true)
-        applyTaskLook()
         handle(intent)
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 key(rid) {
-                    // Same glass as the scan result sheet.
                     Box(Modifier.fillMaxWidth().resultGlass(26.dp, Prefs.transparency)) {
                         LookupScreen(sel, null, src, maxDp) { finish() }
                     }
@@ -118,102 +116,12 @@ open class LookupActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        applyTaskLook()
-        hidden = false
-        window.decorView.animate().cancel()
-        window.decorView.alpha = 1f
         handle(intent)
     }
 
     override fun onDestroy() {
         if (current === this) current = null
         super.onDestroy()
-    }
-
-    /**
-     * This task is only a floating card. If Android still lists it for a moment in Recents, it should look like part of the system:
-     * no "Rune" name or icon, no screenshot, and a plain placeholder in the phone's own theme (white in light mode, black in dark mode).
-     */
-    private fun applyTaskLook() {
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val white = 0xFFFFFFFF.toInt()
-        val black = 0xFF000000.toInt()
-        // The blank card flashes for a moment while Android swaps our task for the real app card. A page behind is usually light, so a
-        // white placeholder disappears into it (even in dark mode); "Phone theme" or "Black" is for dark pages.
-        val bg = when (Prefs.recentsLook) { 1 -> if (dark) black else white; 2 -> black; else -> white }
-        // Purely cosmetic: never let it take the app down.
-        try { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false) } catch (e: Throwable) { CrashNote.save(this, "recents screenshot", e) }
-        try {
-            setTaskDescription(
-                if (Build.VERSION.SDK_INT >= 28)
-                    ActivityManager.TaskDescription.Builder().setLabel(" ").setBackgroundColor(bg).setPrimaryColor(bg).build()
-                else @Suppress("DEPRECATION") ActivityManager.TaskDescription(" ", null, bg)
-            )
-        } catch (e: Throwable) { CrashNote.save(this, "task description", e) }
-    }
-
-    private var hidden = false
-    private var wasTop = false
-    private var hadFocus = false
-
-    // Leaving (Recents swipe, Home, another app, screenshot editor): the card fades out at the first signal, but the activity is NOT
-    // finished yet. Finishing the top task while Android is running the Recents animation cancels that animation, which is the
-    // "swipe bounces back" you saw. The activity is closed only once it is really stopped (the transition is over). If the swipe is
-    // cancelled and focus comes back, the card fades in again.
-    private fun hideSoft() {
-        if (hidden || isFinishing) return
-        hidden = true
-        window.decorView.animate().cancel()
-        window.decorView.animate().alpha(0f).setDuration(110).start()
-    }
-
-    private fun showAgain() {
-        if (!hidden || isFinishing) return
-        hidden = false
-        window.decorView.animate().cancel()
-        window.decorView.animate().alpha(1f).setDuration(160).start()
-    }
-
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); hideSoft() }
-
-    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
-        super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) { wasTop = true; showAgain() } else if (wasTop) hideSoft()
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { hadFocus = true; showAgain() } else if (hadFocus) hideSoft()
-    }
-
-    // onPause only arrives once Android has really committed to leaving (Recents opened, Home, another app), never in the middle of a
-    // swipe that can still be cancelled. Removing the task now (not later in onStop) shortens the time our blank task card can show
-    // up in Recents; removing it earlier than this makes the Recents swipe bounce back.
-    override fun onPause() {
-        super.onPause()
-        hideSoft()
-        // Experimental (Settings > Recents Flash): removing the task here, instead of in onStop about 0.4 s later, may let Recents show the
-        // real app card at once instead of a blank card in between. Cannot crash the app: any error is caught and stored.
-        if (Prefs.earlyRemove && !isChangingConfigurations && !isFinishing) {
-            try {
-                finishAndRemoveTask()
-                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-            } catch (e: Throwable) { CrashNote.save(this, "early remove", e) }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        applyTaskLook()   // the phone theme may have changed while we were away
-        showAgain()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations && !isFinishing) {
-            finishAndRemoveTask()   // transition is over: now it is safe to remove the task (also removes the "Rune" entry)
-            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-        }
     }
 
     private fun handle(i: Intent) {
@@ -241,10 +149,6 @@ open class LookupActivity : ComponentActivity() {
         maxDp = ((dm.heightPixels - lp.y) / d - 24 - (if (typeMode) 70 else 0)).toInt().coerceAtLeast(160)
     }
 }
-
-/** Same card with a white / black theme, so the placeholder Android shows for it in Recents has the colour chosen in Settings. */
-class LookupWhiteActivity : LookupActivity()
-class LookupBlackActivity : LookupActivity()
 
 @Composable
 fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {

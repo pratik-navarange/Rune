@@ -267,3 +267,21 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
   - Each new result replaces the previous bubble.
 
 - 1.9.0b: build fix, added the missing `androidx.compose.ui.graphics.nativeCanvas` import in Bubble.kt (Unresolved reference at line 250).
+
+## 1.9.1-bubblesize
+- Bubble size did not change the bubble: Android keeps one bubble per conversation shortcut and reused the old bubble (with its old expanded
+  height) for every result. Each result now gets its own shortcut id (the previous one is removed) and its own bubble, so the height chosen in
+  Settings > Bubble size (280 / 380 / 500 dp) is used when the next bubble opens.
+
+## 2.0.0-bubble (clean-up)
+- Result window is now a bubble only. Removed: the Overlay mode (ResultOverlay.kt), the White/Black card variants, the Recents flash colour
+  setting, "Remove card earlier", App Switch Detection (AppSwitch.kt and the Usage Access permission), the Recents task-description code and
+  all card fade/vanish logic.
+- Kept: LookupActivity as a small fallback card (Android older than 11, or bubbles switched off for Rune) and as the entry of the selection menu
+  item "Rune", which hands the text to a bubble when it can.
+- Settings: RESULT BUBBLE (Bubble size, Bubble settings). The floating pill's own settings stay under BUBBLE & MOTION.
+
+## 2.0.1-bubblelook
+- Removed the Siri-like glow around the bubble.
+- Bubble content now uses the result card's own colours and diagonal gradient (light: lavender-white to soft blue; dark: grey), opaque, without the
+  thin square border that did not fit the bubble's rounded corners.

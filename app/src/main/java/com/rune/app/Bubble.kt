@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -63,7 +64,7 @@ import kotlinx.coroutines.delay
  */
 object BubbleHelper {
     private const val CHANNEL = "rune_bubble"
-    private const val SHORTCUT = "rune_result"
+    private var lastShortcut: String? = null
     private var counter = 0
     private var lastId = 0
     private var appCtx: Context? = null
@@ -121,17 +122,24 @@ object BubbleHelper {
             }
             val icon = Icon.createWithAdaptiveBitmap(iconBitmap())
             val person = Person.Builder().setName("Rune").setIcon(icon).setImportant(true).build()
-            val shortcut = ShortcutInfo.Builder(app, SHORTCUT)
-                .setLongLived(true).setShortLabel("Rune").setIcon(icon).setPerson(person)
-                .setCategories(setOf("android.shortcut.conversation"))
-                .setIntent(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
-                .build()
-            app.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut)
-
             nm.cancel(lastId)   // one bubble at a time
             counter++
             val id = 4100 + counter % 500
             lastId = id
+            // A new shortcut id for every result: Android keeps one bubble per conversation and would otherwise reuse the old bubble
+            // together with its old expanded height, so a changed Bubble size would not show.
+            val sid = "rune_result_$id"
+            val sm = app.getSystemService(ShortcutManager::class.java)
+            val shortcut = ShortcutInfo.Builder(app, sid)
+                .setLongLived(true).setShortLabel("Rune").setIcon(icon).setPerson(person)
+                .setCategories(setOf("android.shortcut.conversation"))
+                .setIntent(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
+                .build()
+            sm.pushDynamicShortcut(shortcut)
+            lastShortcut?.let { old ->
+                try { sm.removeLongLivedShortcuts(listOf(old)); sm.removeDynamicShortcuts(listOf(old)) } catch (e: Throwable) { }
+            }
+            lastShortcut = sid
             val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             val bubbleIntent = PendingIntent.getActivity(
                 app, id, Intent(app, BubbleActivity::class.java).putExtra("text", text).putExtra("src", src),
@@ -147,7 +155,7 @@ object BubbleHelper {
                 .addMessage(Notification.MessagingStyle.Message(preview, System.currentTimeMillis(), person))
             val n = Notification.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat).setContentTitle("Rune").setContentText(preview)
-                .setCategory(Notification.CATEGORY_MESSAGE).setShortcutId(SHORTCUT).addPerson(person)
+                .setCategory(Notification.CATEGORY_MESSAGE).setShortcutId(sid).addPerson(person)
                 .setStyle(style).setBubbleMetadata(meta).setContentIntent(contentIntent)
                 .setAutoCancel(true).setOnlyAlertOnce(true).build()
             nm.notify(id, n)
@@ -209,45 +217,15 @@ class BubbleActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 val dark = LocalDark.current
-                // Opaque base so the system's own bubble colours never show through.
-                Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F4FB)).resultGlass(0.dp, 0)) {
+                // The same colours and diagonal gradient as the result card, but fully opaque so the system's own bubble colours
+                // never show through (a bubble cannot be see-through to the page behind it).
+                val colors = if (dark) listOf(Color(60, 60, 67), Color(28, 28, 30)) else listOf(Color(238, 242, 255), Color(184, 196, 238))
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(colors))) {
                     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         LookupScreen(sel, null, src, h - 110) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
                     }
-                    SiriGlow()
                 }
             }
         }
-    }
-}
-
-/** A Siri-like glow that runs once around the edge when the bubble opens, then fades away (the animation stops completely). */
-@androidx.compose.runtime.Composable
-private fun SiriGlow() {
-    var running by remember { mutableStateOf(true) }
-    if (!running) return
-    val t = rememberInfiniteTransition(label = "siri")
-    val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "siriRot")
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        a.animateTo(1f, tween(250))
-        delay(1400)
-        a.animateTo(0f, tween(600))
-        running = false
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val sw = 5.dp.toPx()
-        val colors = intArrayOf(0xFF30D5C8.toInt(), 0xFF0A84FF.toInt(), 0xFFBF5AF2.toInt(), 0xFFFF375F.toInt(), 0xFFFF9F0A.toInt(), 0xFF30D5C8.toInt())
-        val shader = SweepGradient(size.width / 2f, size.height / 2f, colors, null)
-        val m = Matrix()
-        m.postRotate(rot, size.width / 2f, size.height / 2f)
-        shader.setLocalMatrix(m)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = sw
-        paint.shader = shader
-        paint.alpha = (a.value * 235).toInt().coerceIn(0, 255)
-        val r = 16.dp.toPx()
-        drawIntoCanvas { it.nativeCanvas.drawRoundRect(RectF(sw / 2, sw / 2, size.width - sw / 2, size.height - sw / 2), r, r, paint) }
     }
 }

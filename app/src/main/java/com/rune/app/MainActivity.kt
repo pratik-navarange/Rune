@@ -305,7 +305,6 @@ private fun LazyListScope.section(label: String, content: @Composable ColumnScop
 private fun SettingsScreen(tick: Int) {
     val ctx = LocalContext.current as Activity
     val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
-    val usageOk = remember(tick) { AppSwitch.allowed(ctx) }
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }
     var showKey by remember { mutableStateOf(false) }
     var showAuto by remember { mutableStateOf(false) }
@@ -318,14 +317,9 @@ private fun SettingsScreen(tick: Int) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
         section("RESULT TRANSPARENCY") { TransparencyRow() }
-        section("RESULT WINDOW") {
-            SegRow("Window type", true, listOf("Card", "Overlay", "Bubble"), { Prefs.cardMode }, { Prefs.cardMode = it })
-            SegRow("Bubble size", false, listOf("Small", "Medium", "Large"), { Prefs.bubbleSize }, { Prefs.bubbleSize = it })
+        section("RESULT BUBBLE") {
+            SegRow("Bubble size", true, listOf("Small", "Medium", "Large"), { Prefs.bubbleSize }, { Prefs.bubbleSize = it })
             SRow("Bubble settings", "Bubbles must be allowed for Rune (needed once)") { Action("Open", Blue()) { BubbleHelper.openSettings(ctx) } }
-        }
-        section("RECENTS FLASH") {
-            SegRow("Card colour while switching apps", true, listOf("White", "Phone theme", "Black"), { Prefs.recentsLook }, { Prefs.recentsLook = it })
-            SwitchRow("Remove card earlier (experimental)", "Tries to skip the blank card. If the Recents swipe bounces back, turn this off", false, { Prefs.earlyRemove }, { Prefs.earlyRemove = it })
         }
         section("BUBBLE & MOTION") {
             SwitchRow("Snap to Edge", "Keeps the bubble attached to the screen edge", true, { Prefs.snap }, { Prefs.snap = it })
