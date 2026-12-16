@@ -1,5 +1,8 @@
 package com.rune.app
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableStateListOf
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.DisposableEffect
@@ -161,10 +164,13 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
         try { ctx.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0) } catch (e: Exception) { }
     }
     var shown by remember { mutableStateOf(initial) }
+    val stack = remember { mutableStateListOf<String>() }          // words you came from (tap a word / related chip)
+    val go: (String) -> Unit = { w -> shown?.let { stack.add(it) }; shown = w }
+    val back: () -> Unit = { if (stack.isNotEmpty()) { shown = stack.removeAt(stack.lastIndex) } }
     LaunchedEffect(Unit) { Speaker.warm(ctx) }
     var text by remember { mutableStateOf("") }
-    val offline = remember(shown) { shown?.let { Store.lookup(it) } }
-    val sentence = shown?.trim()?.contains(' ') == true
+    val offline = remember(shown) { shown?.let { Store.lookupPhrase(it) ?: Store.lookup(it) } }
+    val sentence = shown?.trim()?.contains(' ') == true && offline == null
     var online by remember(shown) { mutableStateOf<Entry?>(null) }
     var lookingUp by remember(shown) { mutableStateOf(false) }
     var lookupFailed by remember(shown) { mutableStateOf(false) }
@@ -191,7 +197,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     withContext(Dispatchers.IO) { Store.cache(fin) }
                 }
             }
-            withContext(Dispatchers.IO) { Store.addHistory(w, shownEntry, src) }
+            if (stack.isEmpty()) withContext(Dispatchers.IO) { Store.addHistory(w, shownEntry, src) }
         } else {
             lookingUp = true
             val res = OnlineDict.lookup(w)
@@ -203,7 +209,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             if (r == null) {
                 netFailed = res is DictResult.Failed
                 lookupFailed = true
-                withContext(Dispatchers.IO) { Store.addHistory(w, null, src) }
+                if (stack.isEmpty()) withContext(Dispatchers.IO) { Store.addHistory(w, null, src) }
             } else {
                 online = r
                 var fin: Entry = r
@@ -215,7 +221,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     }
                 }
                 // Dictionary results are remembered for offline use. AI-made definitions are not, so a wrong guess never sticks.
-                withContext(Dispatchers.IO) { if (!fromAi) Store.cache(fin); Store.addHistory(w, fin, src) }
+                withContext(Dispatchers.IO) { if (!fromAi) Store.cache(fin); if (stack.isEmpty()) Store.addHistory(w, fin, src) }
             }
         }
     }
@@ -261,7 +267,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     value = text, onValueChange = { text = it }, singleLine = true,
                     textStyle = TextStyle(color = Ink(), fontSize = 15.sp, fontFamily = RuneFont),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) { shown = text.trim(); dismissKeyboard() } }),
+                    keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) { stack.clear(); shown = text.trim(); dismissKeyboard() } }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
@@ -274,7 +280,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                             val c = try { ctx.getSystemService(ClipboardManager::class.java).primaryClip } catch (e: Exception) { null }
                             val t = if (c != null && c.itemCount > 0) c.getItemAt(0).text?.toString()?.trim() else null
                             if (t.isNullOrEmpty()) Toast.makeText(ctx, "Clipboard is empty.", Toast.LENGTH_SHORT).show()
-                            else { text = t.take(600); shown = text.trim(); dismissKeyboard() }
+                            else { text = t.take(600); stack.clear(); shown = text.trim(); dismissKeyboard() }
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) { T("Paste", 13, FontWeight.SemiBold, Blue()) }
@@ -294,9 +300,14 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                 else -> ""
             }
             val a = aiAns
+            val forms = remember(entry) { entry?.takeIf { e -> e.senses.any { it.pos.contains("verb") } }?.let { Forms.line(it.word) } }
+            val related = remember(entry) { entry?.let { Store.related(it.word) } ?: emptyList() }
+            val compare = remember(entry, stack.size) { if (stack.isNotEmpty()) entry?.let { Confused.compare(it.word, stack.last()) } else null }
+            val dens = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(dens.density, dens.fontScale * floatArrayOf(0.9f, 1f, 1.15f, 1.3f)[Prefs.textScale.coerceIn(0, 3)])) {
             ResultContent(
                 word = w, entry = entry, note = note, saved = saved,
-                onSpeak = { Speaker.say(ctx, entry?.word ?: w) },
+                onSpeak = { Speaker.say(ctx, entry?.word ?: w, entry?.ipa ?: "") },
                 onSave = { i ->
                     val s = entry?.senses?.getOrNull(i)
                     saved = Store.toggleSaved(entry?.word ?: w.lowercase().take(80), s?.en ?: a?.en ?: "", s?.hi ?: a?.hi ?: "")
@@ -311,8 +322,10 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rune", t))
                     copied = true
                 },
-                copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp
+                copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp,
+                forms = forms, related = related, compare = compare, canBack = stack.isNotEmpty(), onBack = back, onWord = go
             )
+            }
           }
         }
     }

@@ -317,6 +317,7 @@ private fun SettingsScreen(tick: Int) {
         item { Title("Settings") }
         section("APPEARANCE") { Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) { Segmented(listOf("System", "Light", "Dark"), Theme.appear) { Theme.appear = it; Prefs.appear = it } } }
         section("RESULT TRANSPARENCY") { TransparencyRow() }
+        section("TEXT SIZE") { SegRow("Result Text", true, listOf("Small", "Default", "Large", "Extra"), { Prefs.textScale }, { Prefs.textScale = it }) }
         section("RESULT BUBBLE") {
             SegRow("Bubble size", true, listOf("Small", "Medium", "Large"), { Prefs.bubbleSize }, { Prefs.bubbleSize = it })
             SRow("Bubble settings", "Bubbles must be allowed for Rune (needed once)") { Action("Open", Blue()) { BubbleHelper.openSettings(ctx) } }
@@ -347,6 +348,10 @@ private fun SettingsScreen(tick: Int) {
         section("PRONUNCIATION") {
             SegRow("Accent", true, listOf("US", "UK"), { Prefs.accent }, { Prefs.accent = it })
             SwitchRow("Show Phonetics", "IPA below the word", false, { Prefs.ipa }, { Prefs.ipa = it })
+            SwitchRow("Speak from IPA", "Experimental, US accent only. Needs a speech engine that understands IPA", false, { Prefs.speakIpa }, { Prefs.speakIpa = it })
+            SRow("Test IPA Speech", "Plays: read, read (IPA), bass, bass (IPA). If the 2nd and 4th sound different, your phone supports it") {
+                Action("Play", Blue()) { Speaker.test(ctx) }
+            }
         }
         section("DICTIONARY PACK") {
             SRow("Base Dictionary", "Installed with the app", true) { Val("On", green()) }
@@ -355,6 +360,14 @@ private fun SettingsScreen(tick: Int) {
                 2 -> SRow("Full Dictionary", "${Pack.count} words installed (WordNet)") { Action("Remove", red()) { Pack.remove() } }
                 else -> SRow("Full Dictionary", if (Pack.state == 3) "Download failed: ${Pack.error}" else "About 85,000 words, works offline (about 10 MB download)") {
                     Action(if (Pack.state == 3) "Retry" else "Download", Blue()) { Pack.start(ctx) }
+                }
+            }
+            var webN by remember { mutableIntStateOf(Store.webCount()) }
+            SRow("Cached Online Words", "$webN words saved from online lookups") { Action("Clear", red()) { Store.webClear(); webN = 0 } }
+            if (Pack.state == 2) {
+                val stale = Prefs.packVer < Pack.VER
+                SRow("Dictionary Update", if (stale) "New data available: phrases, idioms, IPA and word forms" else "Up to date") {
+                    if (stale) Action("Update", Blue()) { Pack.start(ctx) }
                 }
             }
         }

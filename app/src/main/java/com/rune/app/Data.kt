@@ -85,18 +85,24 @@ object Prefs {
     var aiKey by StrPref("aiKey", "")                 // your own AI API key (any supported provider), stored only on this phone
     var aiProvider by IntPref("aiProvider", 0)        // 0 Auto-detect from the key, otherwise Providers.all index + 1
     var aiModel by StrPref("aiModel", "")             // optional model name override
+    var speakIpa by BoolPref("speakIpa", false)             // speaker reads the IPA (needs a speech engine that supports it)
+    var packVer by IntPref("packVer", 0)              // format of the installed Dictionary Pack
+    var textScale by IntPref("textScale", 1)          // result text size: 0 small, 1 default, 2 large, 3 extra
 }
 
 data class Sense(val pos: String, val en: String, val hi: String, val ex: String)
 data class Entry(val word: String, val ipa: String, val senses: List<Sense>)
 data class Item(val word: String, val en: String, val hi: String)
+data class Rel(val key: String, val tag: String)
 
-private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 2) {
+private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE dict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT, en TEXT, hi TEXT, src TEXT, ts INTEGER)")
         db.execSQL("CREATE TABLE packdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE saved(word TEXT PRIMARY KEY, en TEXT, hi TEXT, ts INTEGER)")
+        db.execSQL("CREATE TABLE webdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE forms(w TEXT PRIMARY KEY, base TEXT, f TEXT) WITHOUT ROWID")
         db.beginTransaction()
         try {
             // dict.tsv: word <TAB> ipa <TAB> pos|english|hinglish|example [<TAB> more senses...]
@@ -116,6 +122,8 @@ private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", n
     }
     override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
         db.execSQL("CREATE TABLE IF NOT EXISTS packdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE IF NOT EXISTS webdict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE IF NOT EXISTS forms(w TEXT PRIMARY KEY, base TEXT, f TEXT) WITHOUT ROWID")
     }
 }
 
@@ -140,25 +148,65 @@ object Store {
         }
         val cv = ContentValues()
         cv.put("word", e.word); cv.put("ipa", e.ipa); cv.put("senses", str)
-        db.insertWithOnConflict("dict", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        db.insertWithOnConflict("webdict", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    /** Single words only. Sentences return null. */
-    fun lookup(raw: String): Entry? {
-        val cands = variants(raw)
-        for (c in cands) {
-            db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=? UNION ALL SELECT word,ipa,senses FROM packdict WHERE word=? LIMIT 1", arrayOf(c, c)).use {
-                if (it.moveToFirst()) {
-                    val senses = it.getString(2).split('\u001f').map { s ->
-                        val f = s.split('|')
-                        Sense(f.getOrElse(0) { "" }, f.getOrElse(1) { "" }, f.getOrElse(2) { "" }, f.getOrElse(3) { "" })
-                    }
-                    return Entry(it.getString(0), it.getString(1), senses)
+    private fun fetch(c: String): Entry? {
+        db.rawQuery("SELECT word,ipa,senses FROM dict WHERE word=? UNION ALL SELECT word,ipa,senses FROM webdict WHERE word=? UNION ALL SELECT word,ipa,senses FROM packdict WHERE word=? LIMIT 1", arrayOf(c, c, c)).use {
+            if (it.moveToFirst()) {
+                val senses = it.getString(2).split('\u001f').map { s ->
+                    val f = s.split('|')
+                    Sense(f.getOrElse(0) { "" }, f.getOrElse(1) { "" }, f.getOrElse(2) { "" }, f.getOrElse(3) { "" })
                 }
+                return Entry(it.getString(0), it.getString(1), senses)
             }
         }
         return null
     }
+
+    /** Single words only. Sentences return null. */
+    fun lookup(raw: String): Entry? {
+        for (c in variants(raw)) fetch(c)?.let { return it }
+        return null
+    }
+
+    /** A known phrasal verb or idiom looked up as a whole ("give up"). */
+    fun lookupPhrase(raw: String): Entry? {
+        val w = raw.trim().trim { !it.isLetter() }.lowercase().replace(Regex("\\s+"), " ")
+        if (!w.contains(' ') || w.split(' ').size > 5) return null
+        return fetch(w)
+    }
+
+    fun has(w: String): Boolean = db.rawQuery("SELECT 1 FROM dict WHERE word=? UNION ALL SELECT 1 FROM webdict WHERE word=? UNION ALL SELECT 1 FROM packdict WHERE word=? LIMIT 1", arrayOf(w, w, w)).use { it.moveToFirst() }
+
+    /** "ran" -> "run". Words that are not an irregular form come back unchanged. */
+    fun lemma(w: String): String = db.rawQuery("SELECT base FROM forms WHERE w=?", arrayOf(w.lowercase())).use { if (it.moveToFirst()) it.getString(0) else w.lowercase() }
+
+    /** Irregular forms of a base verb ("broke", "broken"). Empty for regular verbs. */
+    fun irregular(base: String): List<String> = db.rawQuery("SELECT f FROM forms WHERE w=? AND base=w", arrayOf(base)).use {
+        if (it.moveToFirst()) it.getString(0).split(',').filter { s -> s.isNotBlank() } else emptyList()
+    }
+
+    /** Phrasal verbs and idioms that start with this word, plus its commonly confused partner. */
+    fun related(word: String): List<Rel> {
+        val b = lemma(word)
+        val out = ArrayList<Rel>()
+        db.rawQuery("SELECT word, senses FROM packdict WHERE word >= ? AND word < ? LIMIT 40", arrayOf("$b ", "$b!")).use {
+            val ph = ArrayList<Rel>()
+            val id = ArrayList<Rel>()
+            while (it.moveToNext()) {
+                val pos = it.getString(1).substringBefore('|')
+                if (pos == "phrasal verb") ph.add(Rel(it.getString(0), "phrasal")) else if (pos == "idiom") id.add(Rel(it.getString(0), "idiom"))
+            }
+            out.addAll(ph.take(2))
+            out.addAll(id.take(2))
+        }
+        Confused.partner(b)?.let { out.add(Rel(it, "confused")) }
+        return out
+    }
+
+    fun webCount(): Int = db.rawQuery("SELECT COUNT(*) FROM webdict", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    fun webClear() { db.execSQL("DELETE FROM webdict") }
 
     fun addHistory(word: String, e: Entry?, src: String) {
         if (!Prefs.saveHistory) return
@@ -202,15 +250,20 @@ object Store {
 
     // ---- Dictionary Pack (a bigger word list downloaded once, kept in its own table) ----
     fun packCount(): Int = db.rawQuery("SELECT COUNT(*) FROM packdict", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-    fun packClear() { db.execSQL("DELETE FROM packdict") }
+    fun packClear() { db.execSQL("DELETE FROM packdict"); db.execSQL("DELETE FROM forms") }
     fun packImport(lines: Sequence<String>) {
         val d = db
         d.beginTransaction()
         try {
             val st = d.compileStatement("INSERT OR REPLACE INTO packdict(word, ipa, senses) VALUES (?,?,?)")
+            val fs = d.compileStatement("INSERT OR REPLACE INTO forms(w, base, f) VALUES (?,?,?)")
             lines.forEach { l ->
                 val p = l.split('\t')
-                if (p.size >= 3) {
+                if (p[0] == "@F" && p.size >= 4) {
+                    fs.clearBindings()
+                    fs.bindString(1, p[1]); fs.bindString(2, p[2]); fs.bindString(3, p[3])
+                    fs.executeInsert()
+                } else if (p.size >= 3) {
                     st.clearBindings()
                     st.bindString(1, p[0]); st.bindString(2, p[1]); st.bindString(3, p.drop(2).joinToString("\u001f"))
                     st.executeInsert()

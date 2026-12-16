@@ -1,5 +1,11 @@
 package com.rune.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -239,7 +245,9 @@ private fun Shimmer() {
 fun ResultContent(
     word: String, entry: Entry?, note: String, saved: Boolean,
     onSpeak: () -> Unit, onSave: (Int) -> Unit, onCopy: (Int) -> Unit,
-    copied: Boolean = false, sentence: Boolean = false, ai: AiAnswer? = null, loading: Boolean = false
+    copied: Boolean = false, sentence: Boolean = false, ai: AiAnswer? = null, loading: Boolean = false,
+    forms: String? = null, related: List<Rel> = emptyList(), compare: String? = null,
+    canBack: Boolean = false, onBack: () -> Unit = {}, onWord: (String) -> Unit = {}
 ) {
     val a = remember { Animatable(0f) }
     var idx by remember(word) { mutableIntStateOf(0) }
@@ -252,7 +260,10 @@ fun ResultContent(
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                T(if (entry == null && sentence) "Explain" else (entry?.word ?: word), 19, FontWeight.Bold, modifier = Modifier.weight(1f))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (canBack) T("\u2039", 26, c = Blue(), modifier = Modifier.tap(onBack).padding(end = 10.dp))
+                    T(if (entry == null && sentence) "Explain" else (entry?.word ?: word), 19, FontWeight.Bold)
+                }
                 if (entry != null) SpeakerButton(onSpeak)
                 else if (sentence) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFD9CCFF)).padding(horizontal = 9.dp, vertical = 3.dp)) {
                     T("AI", 11, FontWeight.Bold, Color(0xFF2A1F8F))
@@ -273,9 +284,19 @@ fun ResultContent(
                         }
                     }
                 }
-                if (Prefs.engDef) T(s.en, 14, modifier = Modifier.padding(top = 6.dp))
+                if (forms != null && s.pos.contains("verb")) Row(Modifier.padding(top = 6.dp)) {
+                    T("Forms ", 13, c = Muted())
+                    T(forms, 13)
+                }
+                if (Prefs.engDef) TapText(s.en, 14, Ink(), Modifier.padding(top = 6.dp), false, onWord)
                 if (Prefs.style == 0 && s.hi.isNotBlank()) T(s.hi, 14, c = Blue(), modifier = Modifier.padding(top = 6.dp))
-                if (Prefs.example && s.ex.isNotEmpty()) T("\u201C${s.ex}\u201D", 13, c = Muted(), italic = true, modifier = Modifier.padding(top = 6.dp))
+                if (Prefs.example && s.ex.isNotEmpty()) TapText("\u201C${s.ex}\u201D", 13, Muted(), Modifier.padding(top = 6.dp), true, onWord)
+                if (canBack && compare != null) Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x29787880)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+                    T("Compare: $compare", 12, c = Muted())
+                }
+                if (related.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
+                    related.forEach { r -> RelChip(r) { onWord(r.key) } }
+                }
             } else if (sentence) {
                 T("\u201C$word\u201D", 13, c = Muted(), italic = true, maxLines = 3, modifier = Modifier.padding(top = 4.dp))
                 if (loading) Shimmer()
@@ -296,6 +317,49 @@ fun ResultContent(
             Box(Modifier.weight(1f).fillMaxHeight().tap { onCopy(idx) }, contentAlignment = Alignment.Center) {
                 T(if (copied) "Copied" else "Copy", 15, FontWeight.SemiBold, Ink())
             }
+        }
+    }
+}
+
+/** Meaning text where the harder words (the ones the dictionary knows) are highlighted and open their own meaning when tapped. */
+@Composable
+fun TapText(text: String, size: Int, color: Color, modifier: Modifier, italic: Boolean, onWord: (String) -> Unit) {
+    val hl = Blue().copy(alpha = 0.14f)
+    val ann = remember(text, hl) {
+        buildAnnotatedString {
+            var last = 0
+            for (m in Regex("[A-Za-z']{6,}").findAll(text)) {
+                append(text.substring(last, m.range.first))
+                val w = m.value.lowercase()
+                if (Store.has(w)) {
+                    pushStringAnnotation("w", w)
+                    withStyle(SpanStyle(background = hl)) { append(m.value) }
+                    pop()
+                } else append(m.value)
+                last = m.range.last + 1
+            }
+            append(text.substring(last))
+        }
+    }
+    ClickableText(
+        text = ann, modifier = modifier,
+        style = TextStyle(color = color, fontSize = size.sp, fontFamily = RuneFont,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, lineHeight = (size * 1.4f).sp),
+        onClick = { off -> ann.getStringAnnotations("w", off, off).firstOrNull()?.let { onWord(it.item) } }
+    )
+}
+
+/** A related phrase, idiom or confused word, with a small type tag. */
+@Composable
+private fun RelChip(r: Rel, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(end = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x29787880)).tap(onClick)
+            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        T(r.key, 13, FontWeight.SemiBold, Blue())
+        Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33787880)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+            T(r.tag, 10, FontWeight.SemiBold, Muted())
         }
     }
 }

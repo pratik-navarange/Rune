@@ -40,6 +40,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -220,9 +225,16 @@ class BubbleActivity : ComponentActivity() {
                 // The same colours and diagonal gradient as the result card, but fully opaque so the system's own bubble colours
                 // never show through (a bubble cannot be see-through to the page behind it).
                 val colors = if (dark) listOf(Color(60, 60, 67), Color(28, 28, 30)) else listOf(Color(238, 242, 255), Color(184, 196, 238))
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(colors))) {
-                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        LookupScreen(sel, null, src, h - 110) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
+                // This phone's bubble window ignores the requested height (the video shows the same window for every size). So the size is
+                // applied here: the card is exactly the chosen height (or the room that is left, e.g. above the keyboard) and the part of
+                // the window below it stays transparent. Where Android does respect the height, the card simply fills the window.
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val cardH = if (h.dp < maxHeight) h.dp else maxHeight
+                    Box(Modifier.fillMaxWidth().height(cardH).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(colors))) {
+                        // No inner height limit: whatever does not fit scrolls (before, a limit of "size minus 110" cut the text and left blank space).
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            LookupScreen(sel, null, src, 100000) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
+                        }
                     }
                 }
             }

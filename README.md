@@ -285,3 +285,22 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 - Removed the Siri-like glow around the bubble.
 - Bubble content now uses the result card's own colours and diagonal gradient (light: lavender-white to soft blue; dark: grey), opaque, without the
   thin square border that did not fit the bubble's rounded corners.
+
+## 2.0.2-bubblesize
+- Recording (Realme UI 3): the bubble window has the same size for Small, Medium and Large; Realme's floating bubble window ignores the
+  requested height. Also my inner limit of "size minus 110 dp" cut the answer short and left a blank area.
+- The card now draws its own height (Small 280 / Medium 380 / Large 500 dp, or the room that is left) and the window below it is
+  transparent; the inner limit is gone (the content scrolls instead). Theme.Rune.Bubble has a transparent window background.
+
+## 1.8.0-related
+- Phrasal verbs and idioms are in the Dictionary Pack and can be looked up as a whole ("give up", "break the ice").
+- Related chips under a meaning: phrasal verbs, idioms and a commonly confused word, each with a small type tag. Tap one to open it; the ‹ arrow goes back.
+- Harder words inside a meaning are highlighted; tap one to see its meaning (back with ‹). These lookups are not added to History.
+- Verb forms line ("run · ran · running"), shown for verb meanings only.
+- IPA for Dictionary Pack words (from CMUdict, US pronunciation). The speaker still reads the word, not the IPA.
+- Settings: TEXT SIZE for the result window; DICTIONARY PACK now has Cached Online Words (Clear) and Dictionary Update.
+- Existing packs need Settings > Dictionary Pack > Update once to get phrases, forms and IPA.
+
+## 1.8.1-ipaspeak
+- Settings > Pronunciation > Speak from IPA (off by default, US accent only): the speaker sends the word with its IPA as SSML.
+  Settings > Pronunciation > Test IPA Speech plays read / read (IPA) / bass / bass (IPA) to check that your phone's speech engine honours it.

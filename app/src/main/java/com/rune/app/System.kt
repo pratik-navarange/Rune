@@ -41,9 +41,26 @@ object Speaker {
         }
     }
 
-    fun say(c: Context, word: String) {
-        if (tts == null) { pending = word; warm(c); return }
-        if (ready) speak(word) else pending = word
+    /** With "Speak from IPA" on, a word that has US IPA is sent as SSML so the engine reads the IPA, not the spelling. */
+    fun say(c: Context, word: String, ipa: String = "") {
+        val p = ipa.trim().trim('/').replace("\"", "").replace("<", "").replace(">", "")
+        val text = if (Prefs.speakIpa && Prefs.accent == 0 && p.isNotEmpty() && !word.contains(' ') && word.all { it.isLetter() || it == '-' || it == '\'' })
+            "<speak><phoneme alphabet=\"ipa\" ph=\"$p\">$word</phoneme></speak>" else word
+        if (tts == null) { pending = text; warm(c); return }
+        if (ready) speak(text) else pending = text
+    }
+
+    /** Plays read, read (IPA rɛd), bass, bass (IPA beɪs). If the IPA versions sound different, the engine supports IPA. */
+    fun test(c: Context) {
+        warm(c)
+        val t = tts ?: return
+        if (!ready) return
+        applyLang()
+        fun ph(w: String, i: String) = "<speak><phoneme alphabet=\"ipa\" ph=\"$i\">$w</phoneme></speak>"
+        t.speak("read", TextToSpeech.QUEUE_FLUSH, null, "t1")
+        t.speak(ph("read", "rɛd"), TextToSpeech.QUEUE_ADD, null, "t2")
+        t.speak("bass", TextToSpeech.QUEUE_ADD, null, "t3")
+        t.speak(ph("bass", "beɪs"), TextToSpeech.QUEUE_ADD, null, "t4")
     }
 
     private fun applyLang() {
