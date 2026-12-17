@@ -205,6 +205,23 @@ object Store {
         return out
     }
 
+    /** As you type: phrasal verbs and idioms that start with what is typed. */
+    fun suggest(q: String): List<Rel> {
+        val p = q.trim().lowercase()
+        if (p.length < 2 || p.length > 30 || !p.all { it.isLetter() || it == ' ' || it == '-' || it == '\'' }) return emptyList()
+        val ph = ArrayList<Rel>()
+        val id = ArrayList<Rel>()
+        db.rawQuery("SELECT word, senses FROM packdict WHERE word >= ? AND word < ? AND instr(word, ' ') > 0 LIMIT 30", arrayOf(p, p + "\uffff")).use {
+            while (it.moveToNext()) {
+                val w = it.getString(0)
+                if (w == p) continue
+                val pos = it.getString(1).substringBefore('|')
+                if (pos == "phrasal verb") ph.add(Rel(w, "phrasal")) else if (pos == "idiom") id.add(Rel(w, "idiom"))
+            }
+        }
+        return (ph.take(3) + id.take(2)).take(4)
+    }
+
     fun webCount(): Int = db.rawQuery("SELECT COUNT(*) FROM webdict", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
     fun webClear() { db.execSQL("DELETE FROM webdict") }
 

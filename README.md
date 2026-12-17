@@ -304,3 +304,7 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 ## 1.8.1-ipaspeak
 - Settings > Pronunciation > Speak from IPA (off by default, US accent only): the speaker sends the word with its IPA as SSML.
   Settings > Pronunciation > Test IPA Speech plays read / read (IPA) / bass / bass (IPA) to check that your phone's speech engine honours it.
+
+## 2.1.1-suggest
+- Aa box: phrasal verbs and idioms that start with what you type appear as chips before you search ("give" -> give up, give in).
+- A changed word opens its base word with a note: "ran" shows "run" (Showing run (ran)). Save, forms and related chips follow the base word.

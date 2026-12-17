@@ -247,7 +247,7 @@ fun ResultContent(
     onSpeak: () -> Unit, onSave: (Int) -> Unit, onCopy: (Int) -> Unit,
     copied: Boolean = false, sentence: Boolean = false, ai: AiAnswer? = null, loading: Boolean = false,
     forms: String? = null, related: List<Rel> = emptyList(), compare: String? = null,
-    canBack: Boolean = false, onBack: () -> Unit = {}, onWord: (String) -> Unit = {}
+    canBack: Boolean = false, onBack: () -> Unit = {}, onWord: (String) -> Unit = {}, via: String? = null
 ) {
     val a = remember { Animatable(0f) }
     var idx by remember(word) { mutableIntStateOf(0) }
@@ -271,7 +271,7 @@ fun ResultContent(
             }
             if (entry != null) {
                 val s = entry.senses[idx.coerceIn(0, entry.senses.lastIndex)]
-                val head = (if (Prefs.ipa && entry.ipa.isNotEmpty()) entry.ipa + " \u00B7 " else "") + s.pos
+                val head = (if (Prefs.ipa && entry.ipa.isNotEmpty()) entry.ipa + " \u00B7 " else "") + s.pos + (via?.let { " \u00B7 $it" } ?: "")
                 T(head, 12, c = Muted(), modifier = Modifier.padding(top = 2.dp))
                 if (entry.senses.size > 1) {
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -351,7 +351,7 @@ fun TapText(text: String, size: Int, color: Color, modifier: Modifier, italic: B
 
 /** A related phrase, idiom or confused word, with a small type tag. */
 @Composable
-private fun RelChip(r: Rel, onClick: () -> Unit) {
+fun RelChip(r: Rel, onClick: () -> Unit) {
     Row(
         Modifier.padding(end = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x29787880)).tap(onClick)
             .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),

@@ -1,5 +1,7 @@
 package com.rune.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateListOf
@@ -169,7 +171,10 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     val back: () -> Unit = { if (stack.isNotEmpty()) { shown = stack.removeAt(stack.lastIndex) } }
     LaunchedEffect(Unit) { Speaker.warm(ctx) }
     var text by remember { mutableStateOf("") }
-    val offline = remember(shown) { shown?.let { Store.lookupPhrase(it) ?: Store.lookup(it) } }
+    // "ran" opens "run" (its base word), so the meaning, forms and Save all belong to one entry.
+    val offline = remember(shown) {
+        shown?.let { Store.lookupPhrase(it) ?: Store.lookup(it)?.let { e -> val b = Store.lemma(e.word); if (b != e.word) Store.lookup(b) ?: e else e } }
+    }
     val sentence = shown?.trim()?.contains(' ') == true && offline == null
     var online by remember(shown) { mutableStateOf<Entry?>(null) }
     var lookingUp by remember(shown) { mutableStateOf(false) }
@@ -271,6 +276,13 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
+            // Phrasal verbs and idioms that start with what you have typed, before you search.
+            val sug = remember(text) { Store.suggest(text) }
+            if (sug.isNotEmpty() && text.trim().lowercase() != shown?.trim()?.lowercase()) {
+                Row(Modifier.padding(start = 10.dp, bottom = 6.dp).horizontalScroll(rememberScrollState())) {
+                    sug.forEach { r -> RelChip(r) { text = r.key; stack.clear(); shown = r.key; dismissKeyboard() } }
+                }
+            }
             // ONE paste button. It reads the clipboard at the moment you tap it, so it works every time.
             if (Prefs.paste && text.isEmpty()) {
                 Box(
@@ -302,6 +314,10 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
             val a = aiAns
             val forms = remember(entry) { entry?.takeIf { e -> e.senses.any { it.pos.contains("verb") } }?.let { Forms.line(it.word) } }
             val related = remember(entry) { entry?.let { Store.related(it.word) } ?: emptyList() }
+            val via = remember(entry, shown) {
+                val typed = shown?.trim()?.trim { !it.isLetter() }?.lowercase()
+                if (entry != null && typed != null && typed.isNotEmpty() && !typed.contains(' ') && typed != entry.word) "Showing ${entry.word} ($typed)" else null
+            }
             val compare = remember(entry, stack.size) { if (stack.isNotEmpty()) entry?.let { Confused.compare(it.word, stack.last()) } else null }
             val dens = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(dens.density, dens.fontScale * floatArrayOf(0.9f, 1f, 1.15f, 1.3f)[Prefs.textScale.coerceIn(0, 3)])) {
@@ -323,7 +339,7 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
                     copied = true
                 },
                 copied = copied, sentence = sentence, ai = a, loading = if (sentence) aiLoading else lookingUp,
-                forms = forms, related = related, compare = compare, canBack = stack.isNotEmpty(), onBack = back, onWord = go
+                forms = forms, related = related, compare = compare, canBack = stack.isNotEmpty(), onBack = back, onWord = go, via = via
             )
             }
           }
