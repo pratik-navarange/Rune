@@ -308,3 +308,7 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 ## 2.1.1-suggest
 - Aa box: phrasal verbs and idioms that start with what you type appear as chips before you search ("give" -> give up, give in).
 - A changed word opens its base word with a note: "ran" shows "run" (Showing run (ran)). Save, forms and related chips follow the base word.
+
+## 2.1.3-suggest-glass
+- Build fix: Pack.kt line 85 had an empty character literal (now an escaped apostrophe).
+- Result bubble: faux glass look (soft white gloss fading from the top plus a thin light edge on the opaque gradient). Real see-through glass is not possible in a bubble window.

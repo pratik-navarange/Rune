@@ -82,7 +82,7 @@ object Pack {
                 val t = line.substringBefore(" #").trim().split(' ')
                 if (t.size < 2) continue
                 val w = t[0]
-                if (w.contains('(') || m.containsKey(w) || !w.all { it.isLetter() || it == ''' }) continue
+                if (w.contains('(') || m.containsKey(w) || !w.all { it.isLetter() || it == '\'' }) continue
                 try { m[w] = toIpa(t.drop(1)) } catch (e: Exception) { }
             }
         }

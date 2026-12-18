@@ -39,6 +39,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -230,7 +231,14 @@ class BubbleActivity : ComponentActivity() {
                 // the window below it stays transparent. Where Android does respect the height, the card simply fills the window.
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val cardH = if (h.dp < maxHeight) h.dp else maxHeight
-                    Box(Modifier.fillMaxWidth().height(cardH).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(colors))) {
+                    val shape = RoundedCornerShape(16.dp)
+                    // Glass look (faux): the opaque gradient plus a soft white gloss that fades out from the top and a thin light edge.
+                    Box(
+                        Modifier.fillMaxWidth().height(cardH).clip(shape)
+                            .background(Brush.linearGradient(colors))
+                            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.10f else 0.45f), 0.5f to Color.Transparent, 1f to Color.Transparent))
+                            .border(1.dp, Color.White.copy(alpha = if (dark) 0.18f else 0.85f), shape)
+                    ) {
                         // No inner height limit: whatever does not fit scrolls (before, a limit of "size minus 110" cut the text and left blank space).
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             LookupScreen(sel, null, src, 100000) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
