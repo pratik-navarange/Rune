@@ -322,3 +322,6 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 
 ## 2.1.6-resultfix
 - Real cause of the bubble opening empty and closing (Select > Rune, Scan, pasted sentence): the result area had a height limit of 100000 dp. At this phone's screen density that is more than Compose can represent (about 262143 px), so showing any result crashed; the empty type box never reaches that code. The limit is now 4000 dp. Bubble height on Realme is unchanged: the phone fixes the window height.
+
+## 2.1.7-layouttest
+- Experiment: BubbleActivity now declares a manifest <layout> (defaultHeight 380dp, minHeight 200dp). If this phone reads it, the bubble window should get shorter than before. Test only: the value is fixed, the Bubble size setting does not change it. If the window looks the same as before, Realme ignores it too.

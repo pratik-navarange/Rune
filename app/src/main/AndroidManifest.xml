@@ -54,7 +54,10 @@
             android:resizeableActivity="true"
             android:documentLaunchMode="always"
             android:label="Rune"
-            android:theme="@style/Theme.Rune.Bubble" />
+            android:theme="@style/Theme.Rune.Bubble">
+            <!-- Experiment: a default window height for phones that read the activity layout (Realme may ignore it). -->
+            <layout android:defaultHeight="380dp" android:minHeight="200dp" />
+        </activity>
         <activity
             android:name=".BubbleLauncherActivity"
             android:exported="false"
