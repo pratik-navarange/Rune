@@ -88,7 +88,7 @@ class LookupActivity : ComponentActivity() {
     private var sel by mutableStateOf<String?>(null)
     private var src by mutableStateOf<String?>(null)
     private var rid by mutableIntStateOf(0)
-    private var maxDp by mutableIntStateOf(100000)
+    private var maxDp by mutableIntStateOf(4000)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,7 +156,7 @@ class LookupActivity : ComponentActivity() {
 }
 
 @Composable
-fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 100000, onClose: () -> Unit) {
+fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxResultDp: Int = 4000, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val focusManager = LocalFocusManager.current

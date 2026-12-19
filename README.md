@@ -319,3 +319,6 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 
 ## 2.1.5-heightres
 - Experiment for Bubble size on Realme: the expanded height is now given to Android as a dimen resource (setDesiredHeightResId, values in res/values/dimens.xml) instead of a plain dp number. Some phones honour this when they ignore the number; Realme may still not. If Small/Medium/Large still look the same, the phone fixes the window height and nothing in the app can change it.
+
+## 2.1.6-resultfix
+- Real cause of the bubble opening empty and closing (Select > Rune, Scan, pasted sentence): the result area had a height limit of 100000 dp. At this phone's screen density that is more than Compose can represent (about 262143 px), so showing any result crashed; the empty type box never reaches that code. The limit is now 4000 dp. Bubble height on Realme is unchanged: the phone fixes the window height.

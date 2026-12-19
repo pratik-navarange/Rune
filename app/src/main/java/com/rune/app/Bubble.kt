@@ -241,7 +241,7 @@ class BubbleActivity : ComponentActivity() {
                     ) {
                         // No inner height limit: whatever does not fit scrolls (before, a limit of "size minus 110" cut the text and left blank space).
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            LookupScreen(sel, null, src, 100000) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
+                            LookupScreen(sel, null, src, 4000) { BubbleHelper.dismiss(this@BubbleActivity); finish() }
                         }
                     }
                 }
