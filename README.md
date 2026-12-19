@@ -312,3 +312,10 @@ More than one sense tab-separated gives the meaning chips. Add your full diction
 ## 2.1.3-suggest-glass
 - Build fix: Pack.kt line 85 had an empty character literal (now an escaped apostrophe).
 - Result bubble: faux glass look (soft white gloss fading from the top plus a thin light edge on the opaque gradient). Real see-through glass is not possible in a bubble window.
+
+## 2.1.4-bubblefix
+- Result bubble opened empty and closed again for Select > Rune, Scan and pasted sentences. Likely cause (unconfirmed, no device here): the result screen reads the word-forms table, which an older database may lack. Database version is now 4 (creates missing tables) and every word-forms/related/suggest lookup is wrapped so a database error can never close the bubble; such errors are written to Settings > About > Last Error.
+- Bubble size: this phone's bubble window has a fixed height that the app cannot change, so a shorter card left the window's dark grey showing below it. The card now fills the whole window (no grey strip). Small/Medium/Large only apply on phones that honour the requested height.
+
+## 2.1.5-heightres
+- Experiment for Bubble size on Realme: the expanded height is now given to Android as a dimen resource (setDesiredHeightResId, values in res/values/dimens.xml) instead of a plain dp number. Some phones honour this when they ignore the number; Realme may still not. If Small/Medium/Large still look the same, the phone fixes the window height and nothing in the app can change it.

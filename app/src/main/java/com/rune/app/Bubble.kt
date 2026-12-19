@@ -92,6 +92,7 @@ object BubbleHelper {
     }
 
     fun heightDp(): Int = when (Prefs.bubbleSize) { 0 -> 280; 2 -> 500; else -> 380 }
+    fun heightRes(): Int = when (Prefs.bubbleSize) { 0 -> R.dimen.bubble_h_small; 2 -> R.dimen.bubble_h_large; else -> R.dimen.bubble_h_medium }
 
     /** The bubble icon: an iOS-style blue squircle-gradient with a soft gloss and "Aa". Android masks it into the bubble circle. */
     private fun iconBitmap(): Bitmap {
@@ -155,7 +156,7 @@ object BubbleHelper {
                 app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val meta = Notification.BubbleMetadata.Builder(bubbleIntent, icon)
-                .setDesiredHeight(heightDp()).setAutoExpandBubble(true).setSuppressNotification(true).build()
+                .setDesiredHeightResId(heightRes()).setAutoExpandBubble(true).setSuppressNotification(true).build()
             val preview = text?.trim()?.take(80)?.takeIf { it.isNotEmpty() } ?: "Type a word or sentence"
             val style = Notification.MessagingStyle(person)
                 .addMessage(Notification.MessagingStyle.Message(preview, System.currentTimeMillis(), person))
@@ -219,7 +220,6 @@ class BubbleActivity : ComponentActivity() {
             (if (sel == null) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN) or
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
-        val h = BubbleHelper.heightDp()
         setContent {
             CompositionLocalProvider(LocalDark provides isDark()) {
                 val dark = LocalDark.current
@@ -230,7 +230,7 @@ class BubbleActivity : ComponentActivity() {
                 // applied here: the card is exactly the chosen height (or the room that is left, e.g. above the keyboard) and the part of
                 // the window below it stays transparent. Where Android does respect the height, the card simply fills the window.
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val cardH = if (h.dp < maxHeight) h.dp else maxHeight
+                    val cardH = maxHeight   // fill the whole window: Realme's own grey container would otherwise show below a shorter card
                     val shape = RoundedCornerShape(16.dp)
                     // Glass look (faux): the opaque gradient plus a soft white gloss that fades out from the top and a thin light edge.
                     Box(

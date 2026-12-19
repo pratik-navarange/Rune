@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Expanded bubble heights, given to Android as a resource (setDesiredHeightResId). Some phones honour this where a plain dp number is ignored. -->
+    <dimen name="bubble_h_small">280dp</dimen>
+    <dimen name="bubble_h_medium">380dp</dimen>
+    <dimen name="bubble_h_large">500dp</dimen>
+</resources>

@@ -173,7 +173,9 @@ fun LookupScreen(initial: String?, clip: String?, source: String? = null, maxRes
     var text by remember { mutableStateOf("") }
     // "ran" opens "run" (its base word), so the meaning, forms and Save all belong to one entry.
     val offline = remember(shown) {
-        shown?.let { Store.lookupPhrase(it) ?: Store.lookup(it)?.let { e -> val b = Store.lemma(e.word); if (b != e.word) Store.lookup(b) ?: e else e } }
+        try {
+            shown?.let { Store.lookupPhrase(it) ?: Store.lookup(it)?.let { e -> val b = Store.lemma(e.word); if (b != e.word) Store.lookup(b) ?: e else e } }
+        } catch (e: Exception) { CrashNote.save(ctx, "LookupScreen.offline", e); null }
     }
     val sentence = shown?.trim()?.contains(' ') == true && offline == null
     var online by remember(shown) { mutableStateOf<Entry?>(null) }

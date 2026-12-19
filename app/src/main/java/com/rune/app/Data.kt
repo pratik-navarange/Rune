@@ -95,7 +95,7 @@ data class Entry(val word: String, val ipa: String, val senses: List<Sense>)
 data class Item(val word: String, val en: String, val hi: String)
 data class Rel(val key: String, val tag: String)
 
-private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 3) {
+private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE dict(word TEXT PRIMARY KEY, ipa TEXT, senses TEXT) WITHOUT ROWID")
         db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT, en TEXT, hi TEXT, src TEXT, ts INTEGER)")
@@ -129,7 +129,9 @@ private class Db(private val ctx: Context) : SQLiteOpenHelper(ctx, "rune2.db", n
 
 object Store {
     private lateinit var helper: Db
-    fun init(c: Context) { helper = Db(c.applicationContext) }
+    private var appCtx: Context? = null
+    fun init(c: Context) { appCtx = c.applicationContext; helper = Db(c.applicationContext) }
+    private fun note(what: String, e: Throwable) { appCtx?.let { CrashNote.save(it, what, e) } }
     private val db get() = helper.writableDatabase
 
     /** Single words only. Sentences return null (Online AI comes later). */
@@ -171,7 +173,9 @@ object Store {
     }
 
     /** A known phrasal verb or idiom looked up as a whole ("give up"). */
-    fun lookupPhrase(raw: String): Entry? {
+    fun lookupPhrase(raw: String): Entry? = try { lookupPhraseUnsafe(raw) } catch (e: Exception) { note("Store.lookupPhrase", e); null }
+
+    private fun lookupPhraseUnsafe(raw: String): Entry? {
         val w = raw.trim().trim { !it.isLetter() }.lowercase().replace(Regex("\\s+"), " ")
         if (!w.contains(' ') || w.split(' ').size > 5) return null
         return fetch(w)
@@ -180,15 +184,21 @@ object Store {
     fun has(w: String): Boolean = db.rawQuery("SELECT 1 FROM dict WHERE word=? UNION ALL SELECT 1 FROM webdict WHERE word=? UNION ALL SELECT 1 FROM packdict WHERE word=? LIMIT 1", arrayOf(w, w, w)).use { it.moveToFirst() }
 
     /** "ran" -> "run". Words that are not an irregular form come back unchanged. */
-    fun lemma(w: String): String = db.rawQuery("SELECT base FROM forms WHERE w=?", arrayOf(w.lowercase())).use { if (it.moveToFirst()) it.getString(0) else w.lowercase() }
+    fun lemma(w: String): String = try {
+        db.rawQuery("SELECT base FROM forms WHERE w=?", arrayOf(w.lowercase())).use { if (it.moveToFirst()) it.getString(0) else w.lowercase() }
+    } catch (e: Exception) { note("Store.lemma", e); w.lowercase() }
 
     /** Irregular forms of a base verb ("broke", "broken"). Empty for regular verbs. */
-    fun irregular(base: String): List<String> = db.rawQuery("SELECT f FROM forms WHERE w=? AND base=w", arrayOf(base)).use {
-        if (it.moveToFirst()) it.getString(0).split(',').filter { s -> s.isNotBlank() } else emptyList()
-    }
+    fun irregular(base: String): List<String> = try {
+        db.rawQuery("SELECT f FROM forms WHERE w=? AND base=w", arrayOf(base)).use {
+            if (it.moveToFirst()) it.getString(0).split(',').filter { s -> s.isNotBlank() } else emptyList()
+        }
+    } catch (e: Exception) { note("Store.irregular", e); emptyList() }
 
     /** Phrasal verbs and idioms that start with this word, plus its commonly confused partner. */
-    fun related(word: String): List<Rel> {
+    fun related(word: String): List<Rel> = try { relatedUnsafe(word) } catch (e: Exception) { note("Store.related", e); emptyList() }
+
+    private fun relatedUnsafe(word: String): List<Rel> {
         val b = lemma(word)
         val out = ArrayList<Rel>()
         db.rawQuery("SELECT word, senses FROM packdict WHERE word >= ? AND word < ? LIMIT 40", arrayOf("$b ", "$b!")).use {
@@ -206,7 +216,9 @@ object Store {
     }
 
     /** As you type: phrasal verbs and idioms that start with what is typed. */
-    fun suggest(q: String): List<Rel> {
+    fun suggest(q: String): List<Rel> = try { suggestUnsafe(q) } catch (e: Exception) { note("Store.suggest", e); emptyList() }
+
+    private fun suggestUnsafe(q: String): List<Rel> {
         val p = q.trim().lowercase()
         if (p.length < 2 || p.length > 30 || !p.all { it.isLetter() || it == ' ' || it == '-' || it == '\'' }) return emptyList()
         val ph = ArrayList<Rel>()
